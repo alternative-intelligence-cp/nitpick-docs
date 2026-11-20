@@ -1,0 +1,33 @@
+mod:contracts_nonnegative;
+error:CallFailed;
+
+// Both inputs now support the nonnegative-result promise.
+func:per_kilo = int32(int32:total_mg, int32:weight_kg)
+    requires weight_kg > 0i32
+    requires total_mg >= 0i32
+    ensures result >= 0i32 {
+    pass (total_mg / weight_kg);
+};
+
+func:main = int32(cstring[]:_~argv) {
+    if ((per_kilo(12i32, 4i32) ?! CallFailed) != 3i32) { exit 10i32; }
+    exit 0i32;
+};
+
+func:failsafe = int32(Error:e) {
+    pick (e) {
+        (CallFailed) { exit 40i32; },
+        (RequiresViolated) { exit 42i32; },
+        (EnsuresViolated) { exit 43i32; },
+        (DivByZero) { exit 45i32; },
+        (DivOverflow) { exit 46i32; },
+        (Unreachable) { exit 90i32; },
+        (HeapOom) { exit 91i32; },
+        (HeapBadRequest) { exit 92i32; },
+        (WildLeak) { exit 93i32; },
+        (StackExhausted) { exit 94i32; },
+        (MachineFault) { exit 95i32; },
+        (*) { exit 99i32; }
+    }
+    exit 99i32;
+};

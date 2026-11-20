@@ -19,6 +19,7 @@ The guides and [examples](https://github.com/alternative-intelligence-cp/nitpick
 Clone it beside the compiler clone, so that `nitpick/` and `nitpick-docs/` share a parent folder.
 For the hello example, work in `examples/01_hello/`: run `npkbuild hello`, then `./hello`.
 See the driver guide for `examples/02_driver/` and its build commands.
+See [contracts](examples/03_contracts/README.md) for `requires`, `ensures`, and the checks Z3 can prove.
 For further reading in the clone, see the reference files in `meta/specs/`.
 
 Checked against compiler commit 64861f8.

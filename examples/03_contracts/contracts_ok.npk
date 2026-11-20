@@ -1,0 +1,43 @@
+mod:contracts_ok;
+error:CallFailed;
+
+// The caller must supply a positive divisor.
+func:per_kilo = int32(int32:total_mg, int32:weight_kg)
+    requires weight_kg > 0i32
+    ensures result >= 0i32 {
+    pass (total_mg / weight_kg);
+};
+
+// Save current at entry: the body changes it before returning.
+func:step_up = int32(int32:current)
+    requires current >= 0i32
+    requires current <= 90i32
+    ensures result == old(current) + 10i32 {
+    current += 10i32;
+    pass current;
+};
+
+func:main = int32(cstring[]:_~argv) {
+    if ((per_kilo(12i32, 4i32) ?! CallFailed) != 3i32) { exit 10i32; }
+    if ((step_up(90i32) ?! CallFailed) != 100i32) { exit 10i32; }
+    exit 0i32;
+};
+
+func:failsafe = int32(Error:e) {
+    pick (e) {
+        (CallFailed) { exit 40i32; },
+        (RequiresViolated) { exit 42i32; },
+        (EnsuresViolated) { exit 43i32; },
+        (DivByZero) { exit 45i32; },
+        (DivOverflow) { exit 46i32; },
+        (IntOverflow) { exit 47i32; },
+        (Unreachable) { exit 90i32; },
+        (HeapOom) { exit 91i32; },
+        (HeapBadRequest) { exit 92i32; },
+        (WildLeak) { exit 93i32; },
+        (StackExhausted) { exit 94i32; },
+        (MachineFault) { exit 95i32; },
+        (*) { exit 99i32; }
+    }
+    exit 99i32;
+};
