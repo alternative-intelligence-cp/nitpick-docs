@@ -20,6 +20,7 @@ Clone it beside the compiler clone, so that `nitpick/` and `nitpick-docs/` share
 For the hello example, work in `examples/01_hello/`: run `npkbuild hello`, then `./hello`.
 See the driver guide for `examples/02_driver/` and its build commands.
 See [contracts](examples/03_contracts/README.md) for `requires`, `ensures`, and the checks Z3 can prove.
+See [limits](examples/04_limits/README.md) for rules on locals, parameters and struct fields.
 For further reading in the clone, see the reference files in `meta/specs/`.
 
 Checked against compiler commit 64861f8.

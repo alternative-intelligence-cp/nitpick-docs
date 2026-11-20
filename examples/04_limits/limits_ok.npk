@@ -1,0 +1,52 @@
+mod:limits_ok;
+error:CallFailed;
+
+Rules<int32>:r_rate = { $ >= 0i32, $ <= 100i32 };
+Rules<int32>:r_positive = { $ > 0i32 };
+
+struct:Pump = {
+    limit<r_rate> int32:rate;
+    int32:serial;
+};
+
+// The rule is checked when parts receives its argument at entry.
+func:share = int32(int32:total, limit<r_positive> int32:parts) {
+    pass (total / parts);
+};
+
+func:main = int32(cstring[]:_~argv) {
+    // Initialisation, assignment and compound assignment are write points.
+    limit<r_rate> int32:level = 40i32;
+    level = 60i32;
+    level += 10i32;
+    if (level != 70i32) { exit 10i32; }
+
+    if ((share(100i32, 4i32) ?! CallFailed) != 25i32) { exit 10i32; }
+
+    Pump:p = Pump{ rate: 20i32, serial: 7i32 };
+    p.rate = 30i32;
+    p.rate += 10i32;
+    if (p.rate != 40i32) { exit 10i32; }
+    // The sibling field has no rule.
+    p.serial = 150i32;
+    if (p.serial != 150i32) { exit 10i32; }
+    exit 0i32;
+};
+
+func:failsafe = int32(Error:e) {
+    pick (e) {
+        (LimitViolated) { exit 44i32; },
+        (CallFailed) { exit 40i32; },
+        (DivByZero) { exit 45i32; },
+        (DivOverflow) { exit 46i32; },
+        (IntOverflow) { exit 47i32; },
+        (Unreachable) { exit 90i32; },
+        (HeapOom) { exit 91i32; },
+        (HeapBadRequest) { exit 92i32; },
+        (WildLeak) { exit 93i32; },
+        (StackExhausted) { exit 94i32; },
+        (MachineFault) { exit 95i32; },
+        (*) { exit 99i32; }
+    }
+    exit 99i32;
+};

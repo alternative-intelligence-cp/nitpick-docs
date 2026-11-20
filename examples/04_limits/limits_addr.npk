@@ -1,0 +1,28 @@
+mod:limits_addr;
+Rules<int32>:r_rate = { $ >= 0i32, $ <= 100i32 };
+
+struct:Pump = {
+    limit<r_rate> int32:rate;
+    int32:serial;
+};
+
+func:main = int32(cstring[]:_~argv) {
+    Pump:p = Pump{ rate: 20i32, serial: 7i32 };
+    // Refused: the pointer would let a write bypass rate's rule.
+    int32->:rate_ptr = @p.rate;
+    exit 0i32;
+};
+
+func:failsafe = int32(Error:e) {
+    pick (e) {
+        (LimitViolated) { exit 44i32; },
+        (Unreachable) { exit 90i32; },
+        (HeapOom) { exit 91i32; },
+        (HeapBadRequest) { exit 92i32; },
+        (WildLeak) { exit 93i32; },
+        (StackExhausted) { exit 94i32; },
+        (MachineFault) { exit 95i32; },
+        (*) { exit 99i32; }
+    }
+    exit 99i32;
+};
