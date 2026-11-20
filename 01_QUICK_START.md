@@ -90,7 +90,7 @@ func:answer = int32(int32:unused) never fails {
 func:note = NIL() never fails { pass NIL; };
 ```
 
-Use this fragment inside `main`, before its final `exit`:
+Use this fragment as `main`'s body, replacing the previous section's, before the final `exit 0i32;`:
 
 ```nitpick
 Result<int32>:r = answer(0i32);
@@ -126,7 +126,7 @@ func:forward = int32(bool:present) {
 };
 ```
 
-Then try this fragment inside `main`, before its final `exit`:
+Then try this fragment as `main`'s body, replacing the previous section's, before the final `exit 0i32;`:
 
 ```nitpick
 int32:fallback = lookup(false) ?| 12i32;
@@ -141,7 +141,7 @@ A wildcard `(*)` alone does not replace named reachable-error arms: the compiler
 
 ## Control flow and pick
 
-Try this fragment inside `main`, before its final `exit`:
+Try this fragment as `main`'s body, replacing the previous section's, before the final `exit 0i32;`:
 
 ```nitpick
 int32:sum = 0i32;
@@ -167,7 +167,7 @@ Add this fragment at module scope:
 struct:Point = { int32:x; int32:y; };
 ```
 
-Use this fragment inside `main`, before its final `exit`:
+Use this fragment as `main`'s body, replacing the previous section's, before the final `exit 0i32;`:
 
 ```nitpick
 Point:p = Point{ x: 3i32, y: 4i32 };
@@ -218,4 +218,5 @@ The `use` path is relative to this source file; `@out` supplies the writer's add
 
 For further reading, see the reference files in `meta/specs/` in the compiler clone.
 
-Checked against compiler commit 64861f8.
+Checked against compiler commits 64861f8 and 226ebb99.
+Walked at 226ebb99 by Muse Wonder (Meta), every step and row in a complete program; re-run, and the rows changed on 2026-11-20 checked, by Nitpick management (Claude).

@@ -12,7 +12,7 @@ For `./lib/...` imports, save the source beside `lib/` at the compiler clone roo
 | `int32:n = 3i32; n = 4i32;` | Type, name, initial value; then assignment. |
 | `fixed int64:n = argv.len;` | A write-once binding; its initial value may be computed at runtime. |
 | `func:f = int32() never fails { pass 7i32; };` | A function returning a successful Result<int32>; never fails declares that it does not return an error. |
-| `f()` | Call a function with no arguments. |
+| `f()` | Call a function with no arguments, inside an expression. As a statement, an unused result needs a keyword: `drop g();` for a `never fails` call returning `NIL`, `discard(raw f());` for a value, and `relay`, `?|` or `?!` for a fallible call. |
 | `..*int32[]:xs; sum(1i32, 2i32)` | A variadic parameter collects arguments into a slice. |
 | `sum(..^xs)` | Spread a slice into variadic arguments. |
 | `7i32 => int64; 257i32 =>! uint8` | A widening cast and a truncating cast. |
@@ -120,7 +120,7 @@ Parentheses make grouping explicit.
 | `mflags` | Memory-mapping flags. |
 | `fmode` | File permission bits. |
 | `buffer` | An owning byte buffer. |
-| `OwnedFd:o = own_fd(n);` | A file descriptor owner. |
+| `OwnedFd:o = own_fd(n);` | A file descriptor owner; `n` is an `fd`. |
 | `Path:p = path_parse("/") ?! E9;` | A parsed filesystem path. |
 
 ## Literals
@@ -144,7 +144,7 @@ Parentheses make grouping explicit.
 | `trait:Read = { func:read = int32(Self:self) never fails; };` | A trait declares a method signature. |
 | `impl:Point:Read = { func:read = int32(Point:self) never fails { pass self.x; }; };` | An implementation supplies a trait method for a type. |
 | `error:MissingItem;` | A named error declaration. |
-| `struct:Box<T> = { T:value; }; func:id<T: Copy> = T(T:x) never fails { pass x; };` | A generic struct and a function with a trait bound. |
+| `struct:Box<T> = { T:value; }; func:id<T: Copy> = T(T:x) never fails { pass x; };` | A generic struct and a function with a trait bound. Build a value with the bare name: `Box<int32>:b = Box{ value: 3i32 };` (`Box<int32>{ … }` is refused). |
 | `use "./helpers.npk".*;` | Import public declarations from a source file, using a path relative to this file. |
 | `inline func:a = int32() never fails { pass 1i32; }; noinline func:b = int32() never fails { pass 2i32; };` | Inlining modifiers on a function; the reference files don't describe their effect yet. |
 | `comptime func:f = int32() never fails { pass 7i32; }; comptime(raw f())` | A comptime function and a compile-time call. |
@@ -168,18 +168,18 @@ Parentheses make grouping explicit.
 | Example | Meaning |
 |---|---|
 | `List<int32>:xs = raw list_init::<int32>(4i64);` | A list with an element type and initial capacity. May need LimitViolated and DecreasesViolated. |
-| `Handle<int64>:h = a.alloc(7i64);` | A handle returned by shared-arena allocation; may need StaleHandle. |
 | `arena<int64>:a = arena_make(4i64); arena<int64>->:p = @a;` | An arena and its address; create it with an element type and capacity. May need StaleHandle. |
-| `shared_arena<int64>:a = shared_arena_make(4i64);` | A shared arena with an element type and capacity. May need StaleHandle. |
-| `atomic<int32>; .load(); .store(v); .swap(v); .fetch_add(v); .fetch_sub(v); .compare_exchange(old, new)` | An atomic scalar and its read, write, exchange and arithmetic operations. |
+| `shared_arena<int64>:a = shared_arena_make(4i64); a.destroy();` | A shared arena with an element type and capacity. Release it with `a.destroy();`: one never destroyed is a leak, and the program reaches `failsafe` with WildLeak at exit. May need StaleHandle. |
+| `Handle<int64>:h = a.alloc(7i64);` | On a shared arena `a`: stores the value once and returns its handle. A plain `arena`'s `a.alloc()` takes no argument. May need StaleHandle. |
+| `atomic<int32>:at = 0i32;` then `.load()`, `.store(v)`, `.swap(v)`, `.fetch_add(v)`, `.fetch_sub(v)`, `.compare_exchange(old, new)` | An atomic scalar, created from a plain value, and its read, write, exchange and arithmetic operations. |
 | `wild int8->:p = alloc(8i64); dalloc(p);` | Allocate a byte block, hold its wild pointer, then release it. |
 | `wildx uint8->:p = wildx_alloc(16i64) =>! wildx uint8->; wildx_seal(p); wildx_call(p, arg); wildx_free(p);` | Allocate executable memory, seal it, call it, then release it; the call requires machine code and an int64 argument. |
 | `aalloc(16i64, 32i64)` | Allocate a byte block with an alignment argument. |
 | `calloc(4i64, 8i64)` | Allocate a zero-filled block with count and element size. |
 | `ralloc(p, 32i64)` | Resize a byte allocation. |
-| `mcpy(dst, src, n); mmov(dst, src, n);` | Copy bytes between blocks or move bytes within a block. |
-| `memset(p, 7i64, 8i64)` | Fill a byte block. |
-| `atomic_from_ptr::<int64>(p).store(7i64); atomic_from_ptr::<int64>(p).load()` | Use an atomic view of a pointer as a method receiver. |
+| `discard(mcpy(dst, src, n)); discard(mmov(dst, src, n));` | Copy bytes between blocks or move bytes within a block. Each returns its destination, so a statement use needs `discard`. |
+| `discard(memset(p, 7i64, 8i64));` | Fill a byte block. |
+| `atomic_from_ptr::<int64>(p).store(7i64); atomic_from_ptr::<int64>(p).load()` | Use an atomic view of a pointer as a method receiver; `p` must be a `wild` pointer. |
 | `wild_live_count()` | The current count of wild allocations. |
 
 ## Contracts
@@ -190,7 +190,7 @@ Parentheses make grouping explicit.
 | `ensures result == old(n)` | Check the successful result against the postcondition; false reaches failsafe as EnsuresViolated. old(n) is n at entry. |
 | `while (n < 3i32) decreases 3i32 - n invariant n >= 0i32` | A loop with a decreasing expression and an invariant; may need DecreasesViolated and InvariantViolated. |
 | `acquires 2i32; gives` | Concurrency contracts: `acquires N` marks a function as acquiring a lease; `gives` marks a factory whose return hands its channels to the caller. See `meta/specs/CONCURRENCY_REFERENCE.md`. |
-| `prove(1i32 == 1i32);` | With --verify, Z3 checks a compile-time obligation under path conditions; compilation fails if it finds a counterexample. A plain build lowers it to nothing. |
+| `prove(1i32 == 1i32);` | A compile-time obligation: with `--obligations DIR` it is written to a file for Z3 to check (see `examples/03_contracts`). A plain build lowers it to nothing. |
 | `assert_static(1i32 == 1i32);` | Evaluate a constant condition at compile time; a false condition stops compilation. |
 | `Rules<int64>:small = { $ >= 0i64, $ <= 100i64 }; limit<small> int64:n = 7i64;` | Name a rule and apply it to a binding; violations can need a LimitViolated arm. |
 
@@ -210,4 +210,5 @@ Further reading: `meta/specs/MEMORY_REFERENCE.md` and `meta/specs/VERIFICATION_R
 For types, operators and literals: `meta/specs/TYPE_REFERENCE.md`, `meta/specs/OP_REFERENCE.md` and `meta/specs/LEXICAL_REFERENCE.md`.
 For declarations and calls: `meta/specs/MODULE_REFERENCE.md`, `meta/specs/TRAITS_REFERENCE.md`, `meta/specs/CONTROL_REFERENCE.md` and `meta/specs/BUILTIN_REFERENCE.md`.
 
-Checked against compiler commit 64861f8.
+Checked against compiler commits 64861f8 and 226ebb99.
+Walked at 226ebb99 by Muse Wonder (Meta), every step and row in a complete program; re-run, and the rows changed on 2026-11-20 checked, by Nitpick management (Claude).

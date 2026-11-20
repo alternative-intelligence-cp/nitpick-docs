@@ -24,5 +24,5 @@ See [limits](examples/04_limits/README.md) for rules on locals, parameters and s
 For further reading in the clone, see the reference files in `meta/specs/`.
 Editor highlighting for VS Code, nano, vim and Emacs is in [nitpick-tools](https://github.com/alternative-intelligence-cp/nitpick-tools).
 
-The guides were checked against compiler commit 64861f8; the driver guide's example was checked again at 226ebb99.
+The guides were checked against compiler commit 64861f8, and again at 226ebb99 (the quick start, the cheat sheet, and the driver guide's caution note and example).
 Each example page names the commit it was checked against.
