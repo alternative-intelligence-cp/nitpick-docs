@@ -284,7 +284,7 @@ The upper precondition also leaves room for the addition without integer overflo
 `contracts_never_fails` adds the declaration and calls the helper with `raw`, exiting 0.
 A function with contracts may be declared `never fails` when its body cannot `fail` or `relay` a returned error.
 Contract violations still trap directly to `failsafe` under their own names, so `never fails` does not hide them.
-For example, `raw per_kilo(12i32, 0i32)` in `contracts_never_fails` still traps `RequiresViolated` (exit 42).
+Changing the call in `contracts_never_fails` to `raw per_kilo(12i32, 0i32)` still traps `RequiresViolated` (exit 42).
 Use `?! CallFailed` when the callee can return an error, to take the successful value or trap that error as `CallFailed`.
 The earlier programs use that call form because their helpers are not declared `never fails`.
 
