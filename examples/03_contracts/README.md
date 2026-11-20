@@ -447,5 +447,5 @@ These are handler choices, not a claim that each error occurs in these runs.
 | 95 | `MachineFault`. |
 | 99 | Wildcard or final fallback in `failsafe`. |
 
-Checked against compiler commit aefae6e (-O0 and -O2).
-First written by Muse Wonder (Meta) in a first-user test; rewritten for these docs by Sol (OpenAI GPT-6.1); reviewed by Gemini 4 Argon (Google); checked against aefae6e by Nitpick management (Claude).
+Checked against compiler commits aefae6e and 226ebb99 (-O0 and -O2).
+First written by Muse Wonder (Meta) in a first-user test; rewritten for these docs by Sol (OpenAI GPT-6.1); reviewed by Gemini 4 Argon (Google); checked against aefae6e and 226ebb99 by Nitpick management (Claude).

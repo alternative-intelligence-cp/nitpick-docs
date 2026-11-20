@@ -22,5 +22,7 @@ See the driver guide for `examples/02_driver/` and its build commands.
 See [contracts](examples/03_contracts/README.md) for `requires`, `ensures`, and the checks Z3 can prove.
 See [limits](examples/04_limits/README.md) for rules on locals, parameters and struct fields.
 For further reading in the clone, see the reference files in `meta/specs/`.
+Editor highlighting for VS Code, nano, vim and Emacs is in [nitpick-tools](https://github.com/alternative-intelligence-cp/nitpick-tools).
 
-Checked against compiler commit 64861f8.
+The guides were checked against compiler commit 64861f8; the driver guide's example was checked again at 226ebb99.
+Each example page names the commit it was checked against.
