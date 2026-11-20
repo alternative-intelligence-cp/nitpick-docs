@@ -1,5 +1,14 @@
 # Driver model and Bridge guide
 
+> **Caution:** The Bridge is not yet sound for real drivers: these open faults let the Nitpick side write or read outside the shared region.
+> - DEF-704: The Bridge reads its bulk offset back from the shared region.
+> - DEF-705: A stub copies a slice argument past the bulk area.
+> - DEF-706: A stub called after `bridge_close` writes through the unmapped region.
+> Read them in [meta/roadmap/OPEN_DECISIONS.md](https://github.com/alternative-intelligence-cp/nitpick/blob/main/meta/roadmap/OPEN_DECISIONS.md) in the compiler repository.
+> Until they are fixed, use the Bridge only with drivers you wrote and trust, keep each call's arguments small, and never call a stub after `bridge_close` or `bridge_reap`.
+> The example in this guide still builds and runs as shown.
+> This note comes out of the guide when these faults are fixed.
+
 ## Files and tools
 
 Follow [INSTALL.md](https://github.com/alternative-intelligence-cp/nitpick/blob/main/INSTALL.md) for the source installation and keep the compiler clone.
