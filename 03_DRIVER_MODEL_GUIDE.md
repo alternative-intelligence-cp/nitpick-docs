@@ -1,15 +1,11 @@
 # Driver model and Bridge guide
 
-> **Caution:** The Bridge is not yet sound for real drivers: these open faults let the Nitpick side write or read outside the shared region.
->
-> - DEF-704: The Bridge reads its bulk offset back from the shared region.
-> - DEF-705: A stub copies a slice argument past the bulk area.
-> - DEF-706: A stub called after `bridge_close` writes through the unmapped region.
->
-> Read them in [meta/roadmap/OPEN_DECISIONS.md](https://github.com/alternative-intelligence-cp/nitpick/blob/main/meta/roadmap/OPEN_DECISIONS.md) in the compiler repository.
-> Until they are fixed, use the Bridge only with drivers you wrote and trust, keep each call's arguments small, and never call a stub after `bridge_close` or `bridge_reap`.
-> The example in this guide still builds and runs as shown.
-> This note comes out of the guide when these faults are fixed.
+> **Caution:** The Bridge has one open fault, DEF-719: a live Bridge's shared region can be unmapped through a copy of its `shm` field (`Shm:s = b.shm; shm_unmap(@s);`), and the next stub call then writes its arguments through the unmapped region.
+> Read it in [meta/roadmap/OPEN_DECISIONS.md](https://github.com/alternative-intelligence-cp/nitpick/blob/main/meta/roadmap/OPEN_DECISIONS.md) in the compiler repository.
+> Until it is fixed, never copy a Bridge's `shm` field, and never call `shm_unmap` on a region a Bridge holds: `bridge_close` and `bridge_reap` release it.
+> Five earlier Bridge faults (DEF-704 to DEF-707 and DEF-712) are fixed in compiler commit b72e801c (2026-11-20); with an older compiler, update the clone first.
+> The example in this guide builds and runs as shown at 226ebb99, at -O0 and -O2.
+> This note comes out of the guide when DEF-719 is fixed.
 
 ## Files and tools
 
