@@ -210,4 +210,4 @@ func:start = int64(wild int8->:p) { pass (relay clone_exec(p)); };
 func:retire = NIL(int64:slot) never fails { driver_retire(slot); pass NIL; };
 ```
 
-Checked against compiler commit 64861f8.
+Checked against compiler commit 64861f8. The caution note and the example were checked again at 226ebb99.

@@ -369,6 +369,7 @@ z3 obl/0001.smt2
 
 The compiler writes one SMT-LIB file per function.
 `obl/index.txt` maps files to functions.
+`obl/rows.txt` lists every check with its function and kind, for tools; this page doesn't need it.
 `0001.smt2` is `per_kilo` here.
 Z3 prints one line per `(check-sat)`, counted by the file's `; checks N` line.
 In `failsafe`'s file, `o1 exhaustive` is decided by the compiler's own checker and has no `(check-sat)`, so the output starts at `o2`.
