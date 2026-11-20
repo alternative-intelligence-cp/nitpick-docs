@@ -5,7 +5,7 @@ It needs the same rule to hold when code updates a local setting or reaches a st
 
 ## Programs
 
-Save each program in the file named above it.
+The programs are in this folder, with the same text as shown.
 Each file is a separate module and a complete program.
 
 ### limits_ok.npk
@@ -69,7 +69,8 @@ func:failsafe = int32(Error:e) {
 
 ### limits_trap_local.npk
 
-The initial value is allowed; the later assignment is too large.
+The initial value is allowed.
+The later assignment is too large.
 
 ```nitpick
 mod:limits_trap_local;
@@ -176,30 +177,44 @@ func:failsafe = int32(Error:e) {
 `limit<r_rate>` puts that rule on the local `level` and on the struct field `rate`.
 The rule's subject type must match the place's type.
 
-Every write to a limited place is checked where it happens, in both builds.
+Every write to a limited place is checked where it happens, in the -O0 and -O2 builds.
 For the local, that includes initialisation, assignment and compound assignment.
-For a parameter, receiving the argument is checked at the callee's entry; later assignments to it must also obey the rule.
+For a parameter, receiving the argument is checked at the callee's entry.
+Later assignments to it must also obey the rule.
 For a field, a struct literal, direct assignment, assignment through a pointer and compound assignment are write points.
 A failed check traps to `failsafe` as `LimitViolated`.
 Arithmetic checks run before the limit check on a compound assignment, so `IntOverflow` has its own arm.
 
 `share` receives `parts` by value with `limit<r_positive>`.
 Its `$ > 0i32` rule excludes a zero divisor and also excludes the -1 divisor in signed division overflow.
-That gives the body a positive divisor; it does not constrain the sign of `total` or promise a positive quotient.
+That gives the body a positive divisor.
+It does not constrain the sign of `total` or promise a positive quotient.
 The error census still requires `DivByZero` and `DivOverflow` arms in this program.
-`?! CallFailed` handles a returned error; a limit violation traps directly under its own name.
+`?! CallFailed` handles a returned error.
+A limit violation traps directly under its own name.
+`share` could be declared `never fails` and called with `raw` because its body cannot `fail` or `relay` a returned error.
+Its limit check and division traps do not prevent that declaration.
 
 The field rule belongs to `rate`, wherever its struct is reached from.
-`Pump->:pp = @p;` takes the address of the whole struct, and `pp.rate = 150i32;` is still a checked field write.
+`Pump->:pp = @p;` takes the address of the whole struct.
+`pp.rate = 150i32;` is still a checked field write.
 The same value is allowed in `serial`, which has no rule.
-A field rule must also allow the field's vacant value, zero here; the nonnegative lower bound does.
+The vacant value is the value a field holds before any write, zero for an integer.
+A field rule must allow it, as the nonnegative lower bound does here.
+A rule that refuses it is refused at compile time with `NITPICK-TYPE-077`.
+For example, applying `r_positive` to a field named `Bad.parts` produces a message beginning:
+
+> `limit<r_positive>` does not hold of `Bad.parts`'s vacant value, `0` (D-308)
 
 Taking the address of a limited binding or field is refused with `NITPICK-TYPE-063`.
-A write through that address would be one no rule sees, so pass it by value.
-For example, `share(100i32, p.rate)` passes the rate's value and lets the parameter's own rule check it at entry.
+Borrowing a limited field with `$$i` or `$$m` is refused with the same code.
+A write through such an address would be one no rule sees.
+To update a limited field through a pointer, point at the whole struct, as `limits_trap_field` does.
+For reading the value, `share(100i32, p.rate)` passes the rate's value and lets the parameter's own rule check it at entry.
 
 Each program has a `failsafe` naming its reachable errors and a wildcard arm.
-The wildcard does not replace the named arms; see [Errors and failsafe](../../01_QUICK_START.md#errors-and-failsafe).
+The wildcard does not replace the named arms.
+See [Errors and failsafe](../../01_QUICK_START.md#errors-and-failsafe).
 
 ## Build and run
 
@@ -217,7 +232,7 @@ npkbuild limits_trap_field
 
 The [contracts page](../03_contracts/README.md#build-and-run) shows the raw commands behind `npkbuild` and the `-O2` build.
 Use `limits_ok`, `limits_trap_local` or `limits_trap_field` as the program name in those commands.
-Both builds give the exit codes below.
+The -O0 and -O2 builds give the exit codes below.
 
 Compile the address example separately:
 
@@ -261,4 +276,4 @@ These are handler choices, not a claim that each error occurs in these runs.
 | 99 | Wildcard or final fallback in `failsafe`. |
 
 Checked against compiler commit aefae6e (-O0 and -O2).
-First written by Muse Wonder (Meta) in a first-user test; rewritten for these docs by Sol (OpenAI GPT-6.1); reviewed by <reviewer>; checked against aefae6e by Nitpick management (Claude).
+First written by Muse Wonder (Meta) in a first-user test; rewritten for these docs by Sol (OpenAI GPT-6.1); reviewed by Gemini 4 Argon (Google); checked against aefae6e by Nitpick management (Claude).

@@ -5,7 +5,7 @@ It needs to reject bad input and detect a helper that breaks its promise about t
 
 ## Programs
 
-Save each program in the file named above it.
+The programs are in this folder, with the same text as shown.
 Each file is a separate module and a complete program.
 
 ### contracts_ok.npk
@@ -181,7 +181,7 @@ func:failsafe = int32(Error:e) {
 
 ### contracts_raw.npk
 
-This is the deliberately refused version of the preceding program, with `raw` on the call line and a matching module name.
+This version uses `raw` on the call line, but `per_kilo` is not declared `never fails`, so the compiler refuses it.
 
 ```nitpick
 mod:contracts_raw;
@@ -220,26 +220,77 @@ func:failsafe = int32(Error:e) {
 };
 ```
 
+### contracts_never_fails.npk
+
+The same helper can be declared `never fails` because its body cannot `fail` or `relay` a returned error.
+Its contracts still apply when called with `raw`.
+
+```nitpick
+mod:contracts_never_fails;
+error:CallFailed;
+
+// Both inputs now support the nonnegative-result promise.
+func:per_kilo = int32(int32:total_mg, int32:weight_kg)
+    requires weight_kg > 0i32
+    requires total_mg >= 0i32
+    ensures result >= 0i32
+    never fails {
+    pass (total_mg / weight_kg);
+};
+
+func:main = int32(cstring[]:_~argv) {
+    // The declared never fails helper can be called with raw.
+    if ((raw per_kilo(12i32, 4i32)) != 3i32) { exit 10i32; }
+    exit 0i32;
+};
+
+func:failsafe = int32(Error:e) {
+    pick (e) {
+        (CallFailed) { exit 40i32; },
+        (RequiresViolated) { exit 42i32; },
+        (EnsuresViolated) { exit 43i32; },
+        (DivByZero) { exit 45i32; },
+        (DivOverflow) { exit 46i32; },
+        (Unreachable) { exit 90i32; },
+        (HeapOom) { exit 91i32; },
+        (HeapBadRequest) { exit 92i32; },
+        (WildLeak) { exit 93i32; },
+        (StackExhausted) { exit 94i32; },
+        (MachineFault) { exit 95i32; },
+        (*) { exit 99i32; }
+    }
+    exit 99i32;
+};
+```
+
 ## Why it is written this way
 
 `requires` is the caller's side of the deal: its condition must hold at entry to the callee.
 `contracts_req` stops there with `RequiresViolated`, before the body divides by zero.
 `ensures` is the callee's side: it must hold when the function returns a successful value with `pass`.
 `contracts_ens` stops at that return with `EnsuresViolated`.
-The caller met the stated requirement; the callee's promise was too strong for its implementation.
+The caller met the stated requirement.
+The callee's promise was too strong for its implementation.
 
 In an `ensures`, `result` is the successful value being returned.
-`old(current)` is the value of `current` on entry.
+`old(current)` names the parameter's value on entry.
+The operand of `old(...)` must be a copyable value, such as this integer.
 In `step_up`, `current` enters as 90 and becomes 100 in the body, while `old(current)` remains 90.
+`current += 10i32` changes only `step_up`'s own copy of the argument.
 The upper precondition also leaves room for the addition without integer overflow.
 
-These helpers have contract checks that can trap and are not declared `never fails`.
-Their calls use `?! CallFailed` to take the successful value or send a returned error to `failsafe` as `CallFailed`.
-Contract violations trap directly to `failsafe`; they keep their own error names rather than becoming `CallFailed`.
-`raw` is licensed only for a call to a `never fails` callee, so it is refused here even with constant arguments that meet the requirements.
+`raw` is allowed only on a call to a callee declared `never fails`.
+`contracts_raw` is refused because `per_kilo` lacks that declaration, even though its constant arguments meet the requirements.
+`contracts_never_fails` adds the declaration and calls the helper with `raw`, exiting 0.
+A function with contracts may be declared `never fails` when its body cannot `fail` or `relay` a returned error.
+Contract violations still trap directly to `failsafe` under their own names, so `never fails` does not hide them.
+For example, `raw per_kilo(12i32, 0i32)` in `contracts_never_fails` still traps `RequiresViolated` (exit 42).
+Use `?! CallFailed` when the callee can return an error, to take the successful value or trap that error as `CallFailed`.
+The earlier programs use that call form because their helpers are not declared `never fails`.
 
 Every program has a `failsafe` that names its reachable errors and includes `(*)`.
-The compiler refuses a handler missing a required named arm; the wildcard does not replace those arms.
+The compiler refuses a handler missing a required named arm.
+The wildcard does not replace those arms.
 See [Errors and failsafe](../../01_QUICK_START.md#errors-and-failsafe).
 The error census still requires division-error arms here even though a positive weight prevents those errors at runtime.
 
@@ -247,11 +298,12 @@ A successful run checks only the inputs used in that run.
 To check all inputs allowed by the contract, emit obligations and ask Z3 about them.
 Each check asserts the negation of what must hold under its hypotheses: `unsat` means proved, and `sat` means not proved because a counterexample exists.
 
-Muse's `per_kilo` promised `ensures result >= 0i32` with no requirement that `total_mg >= 0i32`.
-Our first version keeps that gap so it can be tested: a total of -12 and a weight of 4 give -3.
+In `contracts_ok`, `per_kilo` promises `ensures result >= 0i32` without requiring `total_mg >= 0i32`.
+A total of -12 and a weight of 4 give -3, exposing that gap.
 `contracts_ens` shows the runtime check catching it.
 `contracts_nonnegative` adds the missing precondition, making the nonnegative-result check provable.
-Running Z3 alone does not remove runtime checks; the builds here do not use an elision manifest.
+Running Z3 alone does not remove runtime checks.
+Removing proved checks from a build is a separate step (`npkg verify`, described in `meta/specs/VERIFICATION_REFERENCE.md` in the compiler clone), not covered here.
 
 ## Build and run
 
@@ -267,6 +319,8 @@ npkbuild contracts_ens
 ./contracts_ens; echo "exit=$?"
 npkbuild contracts_nonnegative
 ./contracts_nonnegative; echo "exit=$?"
+npkbuild contracts_never_fails
+./contracts_never_fails; echo "exit=$?"
 ```
 
 For `contracts_ok`, the raw commands behind the helper are:
@@ -288,7 +342,7 @@ ld.lld -static -o contracts_ok contracts_ok.o ~/.local/lib/nitpick/npkrt.o
 ```
 
 Replace `contracts_ok` with another runnable program's name to build it the same way.
-Both builds give the exit codes in the table below.
+The -O0 and -O2 builds give the exit codes in the table below.
 
 Compile the one-line `raw` version of the call:
 
@@ -302,6 +356,10 @@ The compiler exits with status 1 and prints exactly:
 NITPICK-TYPE-042 contracts_raw.npk:14:10: `raw` is licensed only by a `never fails` callee (D-163): declare the callee `never fails` if it cannot fail, or handle the error — `relay` it, `?|` a default, or `?!` a trap code
 ```
 
+The proof part needs `z3` installed separately, for example from the distribution's `z3` package.
+These pages were checked with Z3 4.16.0.
+The other programs need only INSTALL.md's tools.
+
 Emit the first program's obligations and check `per_kilo`:
 
 ```sh
@@ -310,8 +368,11 @@ z3 obl/0001.smt2
 ```
 
 The compiler writes one SMT-LIB file per function.
-`obl/index.txt` maps files to functions; `0001.smt2` is `per_kilo` here.
-Z3 prints one line per check, in the order of the `; oN` comments at the top of that file:
+`obl/index.txt` maps files to functions.
+`0001.smt2` is `per_kilo` here.
+Z3 prints one line per `(check-sat)`, counted by the file's `; checks N` line.
+In `failsafe`'s file, `o1 exhaustive` is decided by the compiler's own checker and has no `(check-sat)`, so the output starts at `o2`.
+For `per_kilo`, the output matches the `; oN` comments in order:
 
 ```text
 sat
@@ -328,6 +389,7 @@ sat
 | 4: `sat` | `o4 ensures` | A negative total can break the nonnegative-result promise. |
 
 The first line is about the callee's entry, not a failed check of the constant arguments in `main`.
+The call-site `requires` checks are in the caller's file (`obl/0003.smt2`, `main`), and with these constant arguments they are `unsat` (proved).
 Run Z3 on the other `.smt2` files to check the other functions' obligations.
 
 Now check the version with the added total requirement:
@@ -361,6 +423,7 @@ unsat
 | `contracts_req` | 42 | 42 | `RequiresViolated` stopped entry to the body. |
 | `contracts_ens` | 43 | 43 | `EnsuresViolated` stopped the return. |
 | `contracts_nonnegative` | 0 | 0 | The stronger contract held. |
+| `contracts_never_fails` | 0 | 0 | The declared `never fails` helper was called with `raw`, and its contracts held. |
 | `contracts_raw` | — | — | Compilation refused with `NITPICK-TYPE-042`; no program was built. |
 
 The sources choose distinct exits so an error can be identified.
@@ -385,4 +448,4 @@ These are handler choices, not a claim that each error occurs in these runs.
 | 99 | Wildcard or final fallback in `failsafe`. |
 
 Checked against compiler commit aefae6e (-O0 and -O2).
-First written by Muse Wonder (Meta) in a first-user test; rewritten for these docs by Sol (OpenAI GPT-6.1); reviewed by <reviewer>; checked against aefae6e by Nitpick management (Claude).
+First written by Muse Wonder (Meta) in a first-user test; rewritten for these docs by Sol (OpenAI GPT-6.1); reviewed by Gemini 4 Argon (Google); checked against aefae6e by Nitpick management (Claude).
