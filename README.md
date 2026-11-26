@@ -14,6 +14,7 @@ Read these guides in order:
 1. [Quick start](01_QUICK_START.md): a first program, bindings, functions and `Result`, errors and `failsafe`, control flow, structs, and a library import.
 2. [Cheat sheet](02_CHEAT_SHEET.md): short examples of calls, operators, types and literals.
 3. [Driver guide](03_DRIVER_MODEL_GUIDE.md): the SDK header, C build setup, library paths, and a Nitpick client with a C driver.
+4. [Numbers](04_NUMBERS.md): integer types, overflow and wrapping, `tbb`, wide integers, floats, `frac`, `tfp`, the two casts, and the rounding rules.
 
 The guides and [examples](https://github.com/alternative-intelligence-cp/nitpick-docs/tree/main/examples) come from the public [documentation repository](https://github.com/alternative-intelligence-cp/nitpick-docs), on branch `main`, with the guides at its top level.
 Clone it beside the compiler clone, so that `nitpick/` and `nitpick-docs/` share a parent folder.
@@ -25,4 +26,5 @@ For further reading in the clone, see the reference files in `meta/specs/`.
 Editor highlighting for VS Code, nano, vim and Emacs is in [nitpick-tools](https://github.com/alternative-intelligence-cp/nitpick-tools).
 
 The guides were checked against compiler commit 64861f8, and again at 226ebb99 (the quick start, the cheat sheet, and the driver guide's caution note and example).
+The numbers page was checked at 3a45b7c4.
 Each example page names the commit it was checked against.
