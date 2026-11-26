@@ -16,6 +16,7 @@ Read these guides in order:
 3. [Driver guide](03_DRIVER_MODEL_GUIDE.md): the SDK header, C build setup, library paths, and a Nitpick client with a C driver.
 4. [Numbers](04_NUMBERS.md): integer types, overflow and wrapping, `tbb`, wide integers, floats, `frac`, `tfp`, the two casts, and the rounding rules.
 5. [Errors and failsafe](05_ERRORS.md): functions that can fail and their `Result`, `?|`, `?!`, `raw` and `relay`, setting a result aside, declaring errors, `failsafe`, and `defer`.
+6. [Control flow](06_CONTROL.md): `if` and the `is` ternary, `pick` with ranges, guards and `fall`, the loops `while`, `for`, `till`, `loop` and `when`, labelled `break` and `continue`, `exit`, and which loop to use.
 
 The guides and [examples](https://github.com/alternative-intelligence-cp/nitpick-docs/tree/main/examples) come from the public [documentation repository](https://github.com/alternative-intelligence-cp/nitpick-docs), on branch `main`, with the guides at its top level.
 Clone it beside the compiler clone, so that `nitpick/` and `nitpick-docs/` share a parent folder.

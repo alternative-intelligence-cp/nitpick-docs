@@ -1,0 +1,482 @@
+# Control flow
+
+Drafted by Claude Duet (Opus 5.5); read by Muse Wonder (Meta).
+
+This page covers how a program decides and repeats: `if` and `else`, the `is` ternary, `pick` (Nitpick's match), the loops `while`, `for`, `till`, `loop` and `when`, leaving a loop with `break` and `continue`, and where `exit` may appear.
+Read the [quick start](01_QUICK_START.md) first; this page builds and runs programs the same way. The [errors page](05_ERRORS.md) explains `?! E9` and `failsafe`, which every example uses.
+
+## How to run the examples
+
+Every example is a complete program. Save each one at the root of the compiler clone, beside `lib/`, under the file name its `mod:` line gives, then build and run it as in the quick start:
+
+```sh
+npkbuild ctl_if
+./ctl_if
+```
+
+The first program is shown in full. Later sections show only the lines between `NioW:out = raw nio_stdout();` and `nio_end(@out) ?! E9;`, plus any declarations they add above `main`. Put them in place in a copy of the first program, and change the `mod:` line and the file name to the section's name.
+
+Every example ends with the same `failsafe`. When a program stops early, its exit status tells you why: `91` means a loop broke its `decreases` promise (below), `9` that writing to the screen failed.
+
+One thing about layout first: a control-flow block has no `;` after its closing brace. Only declarations, such as a function's `};`, end with one.
+
+## Choosing with `if`
+
+Save this as `ctl_if.npk`:
+
+```nitpick
+mod:ctl_if;
+use "./lib/nio.npk".*;
+error:E9;
+
+func:main = int32(cstring[]:_~argv) {
+    NioW:out = raw nio_stdout();
+
+    int32[3]:xs = [7i32, 42i32, 500i32];
+    for (int32:x in xs) {
+        if (x < 10i32) {
+            nio_line(@out, `&{x} is small`) ?! E9;
+        } else if (x < 100i32) {
+            nio_line(@out, `&{x} is medium`) ?! E9;
+        } else {
+            nio_line(@out, `&{x} is large`) ?! E9;
+        }
+    }
+
+    int32:a = 3i32;
+    int32:b = 9i32;
+    int32:big = is (a > b) : a : b;
+    nio_line(@out, `the larger of &{a} and &{b} is &{big}`) ?! E9;
+
+    nio_end(@out) ?! E9;
+    exit 0i32;
+};
+
+func:failsafe = int32(Error:e) {
+    pick (e) {
+        (E9)                { exit 9i32; },
+        (IntOverflow)       { exit 3i32; },
+        (DivByZero)         { exit 4i32; },
+        (DivOverflow)       { exit 7i32; },
+        (OutOfBounds)       { exit 90i32; },
+        (DecreasesViolated) { exit 91i32; },
+        (HeapOom)           { exit 92i32; },
+        (HeapBadRequest)    { exit 93i32; },
+        (Unreachable)       { exit 94i32; },
+        (WildLeak)          { exit 95i32; },
+        (StackExhausted)    { exit 96i32; },
+        (MachineFault)      { exit 97i32; },
+        (*)                 { exit 99i32; }
+    }
+    exit 99i32;
+};
+```
+
+It prints:
+
+```text
+7 is small
+42 is medium
+500 is large
+the larger of 3 and 9 is 9
+```
+
+- The condition goes in parentheses and must be a `bool`. There is no truthiness: `if (x)` on an `int32` is refused, so write the comparison you mean, such as `x != 0i32`.
+- `else if` and `else` are optional. Only the first branch whose condition holds runs.
+- `is (cond) : a : b` is an expression that gives `a` when `cond` holds and `b` otherwise. Nitpick spells it with `is` because `?` belongs to the error operators.
+
+## Matching a value with `pick`
+
+`pick` compares one value against a list of arms and runs the first arm that matches. Name this one `ctl_pick`:
+
+```nitpick
+int32[6]:ns = [0i32, 2i32, 4i32, 7i32, 12i32, 15i32];
+for (int32:n in ns) {
+    pick (n) {
+        (0i32)          { nio_line(@out, `&{n}: none`) ?! E9; },
+        (1i32, 2i32)    { nio_line(@out, `&{n}: one or two`) ?! E9; },
+        (3i32..5i32)    { nio_line(@out, `&{n}: three to five`) ?! E9; },
+        (6i32...10i32)  { nio_line(@out, `&{n}: six to nine`) ?! E9; },
+        (*) where (n % 2i32 == 0i32) { nio_line(@out, `&{n}: an even number, ten or more`) ?! E9; },
+        (*)             { nio_line(@out, `&{n}: an odd number, ten or more`) ?! E9; }
+    }
+}
+```
+
+It prints:
+
+```text
+0: none
+2: one or two
+4: three to five
+7: six to nine
+12: an even number, ten or more
+15: an odd number, ten or more
+```
+
+- Each arm's pattern is in parentheses, and arms are separated by commas.
+- `(1i32, 2i32)` matches either value.
+- `(3i32..5i32)` is an inclusive range: 3, 4 and 5. `(6i32...10i32)` is exclusive: 6 to 9, not 10. The same two spellings make ranges everywhere in Nitpick.
+- `where (…)` adds a guard: the arm matches only when the guard also holds. Otherwise the next arm is tried, which is why 15 reaches the last arm.
+- `(*)` matches anything left.
+- Patterns are constants of the value's own type, so `(1i32)` over an `int32`. A value known only while the program runs belongs in a guard.
+- Arms don't fall through into the next one. Each arm ends by itself.
+
+### A `pick` must cover every value
+
+The compiler refuses a `pick` that could meet a value no arm handles, so no value can slip past every arm unseen. An `int32` has far too many values to list, so a `pick` over one needs a `(*)` arm (`NITPICK-PICK-003` without it).
+
+A type with only a few values can be covered by naming each one. Name this one `ctl_pick_enum`; it adds this enum and two functions above `main`:
+
+```nitpick
+enum:Light = { Red; Amber; Green; };
+
+func:seconds = int32(Light:l) never fails {
+    int32:s = pick (l) {
+        (Light.Red)   { give 30i32; },
+        (Light.Amber) { give 3i32; },
+        (Light.Green) { give 25i32; }
+    };
+    pass s;
+};
+func:name = string(Light:l) never fails {
+    string:s = pick (l) {
+        (Light.Red)   { give "Red"; },
+        (Light.Amber) { give "Amber"; },
+        (Light.Green) { give "Green"; }
+    };
+    pass s;
+};
+```
+
+and its `main` runs:
+
+```nitpick
+Light[3]:all = [Light.Red, Light.Amber, Light.Green];
+for (Light:l in all) {
+    pick (l) {
+        (Light.Red)   { nio_line(@out, "stop") ?! E9; },
+        (Light.Amber) { nio_line(@out, "get ready") ?! E9; },
+        (Light.Green) { nio_line(@out, "go") ?! E9; }
+    }
+}
+
+for (Light:l in all) {
+    int32:secs = raw seconds(l);
+    nio_line(@out, `&{raw name(l)} lasts &{secs} seconds`) ?! E9;
+}
+
+bool:done = false;
+pick (done) {
+    (true)  { nio_line(@out, "finished") ?! E9; },
+    (false) { nio_line(@out, "still going") ?! E9; }
+}
+```
+
+It prints:
+
+```text
+stop
+get ready
+go
+Red lasts 30 seconds
+Amber lasts 3 seconds
+Green lasts 25 seconds
+still going
+```
+
+- Every `pick` here names all of `Light`'s variants, or both `bool` values, so none needs `(*)`. Leave out `(Light.Amber)` and the compiler says so: `NITPICK-PICK-001`, "this `pick` does not cover Amber". If someone later adds a variant to `Light`, every `pick` that missed it stops compiling until it is handled.
+- A `pick` can also be a value. Each arm hands its value out with `give`, as `seconds` and `name` do. Note the `;` after this `pick`'s closing brace: it ends the declaration `int32:s = …;`.
+
+### Running the next arm too with `fall`
+
+Arms never fall through by accident, but one can ask to. Name this one `ctl_fall`:
+
+```nitpick
+int32[3]:ns = [1i32, 2i32, 3i32];
+for (int32:n in ns) {
+    pick (n) {
+        (1i32)         { nio_line(@out, `&{n}: first arm`) ?! E9; fall second; },
+        second: (2i32) { nio_line(@out, `&{n}: second arm`) ?! E9; },
+        (*)            { nio_line(@out, `&{n}: other`) ?! E9; }
+    }
+}
+```
+
+It prints:
+
+```text
+1: first arm
+1: second arm
+2: second arm
+3: other
+```
+
+`fall second;` runs the body of the arm labelled `second:` without checking its pattern. The target must be a later arm; a `fall` to the same or an earlier arm would make a hidden loop and is refused (`NITPICK-TYPE-111`).
+
+## Repeating with `while`
+
+A `while` repeats its body as long as its condition holds. Every `while` also says why it will stop. Name this one `ctl_while`:
+
+```nitpick
+int32:x = 100i32;
+while (x > 0i32) decreases x {
+    nio_line(@out, `x is &{x}`) ?! E9;
+    x = x / 3i32;
+}
+
+int32:t = 0i32;
+// no simple bound to state; the loop ends through `break`
+while (true) unbounded {
+    t += 1i32;
+    if (t * t > 50i32) { break; }
+}
+nio_line(@out, `the first square over 50 is &{t * t}`) ?! E9;
+```
+
+It prints:
+
+```text
+x is 100
+x is 33
+x is 11
+x is 3
+x is 1
+the first square over 50 is 64
+```
+
+- `decreases x` is a promise: `x` is a whole number that never goes below zero and gets smaller on every trip, so the loop must end. Here `x` goes 100, 33, 11, 3, 1, then 0, and the loop ends.
+- When a loop has no such number, write `unbounded` instead, with a comment on the line above saying why. That marks the loop as one that might run forever, so a reader can find it. This one ends through `break`.
+- A `while` with neither, or with both, is refused (`NITPICK-TYPE-072`).
+
+The promise is checked at the top of every trip, in every build. Name this one `ctl_decreases`:
+
+```nitpick
+int32:i = 0i32;
+while (i < 5i32) decreases 10i32 - (i / 2i32) {
+    nio_line(@out, `trip &{i}`) ?! E9;
+    i += 1i32;
+}
+nio_line(@out, "done") ?! E9;
+```
+
+It prints:
+
+```text
+trip 0
+```
+
+and exits with status 91. On the second trip `10 - (i / 2)` is still 10, not smaller, so the program stops with `DecreasesViolated` and `failsafe` exits 91. `done` is never printed.
+
+## Walking a range or an array with `for`
+
+`for` goes through a range or the elements of an array, one at a time. (It can also walk a slice, or anything with an `Iterator`; those come on a later page.) Name this one `ctl_for`:
+
+```nitpick
+for (int64:i in 1i64..3i64) {
+    nio_line(@out, `1..3 gives &{i}`) ?! E9;
+}
+for (int64:i in 0i64...3i64) {
+    nio_line(@out, `0...3 gives &{i}`) ?! E9;
+}
+
+int32[3]:prices = [4i32, 8i32, 15i32];
+int32:total = 0i32;
+for (int32:p in prices) {
+    total += p;
+}
+nio_line(@out, `the prices add up to &{total}`) ?! E9;
+```
+
+It prints:
+
+```text
+1..3 gives 1
+1..3 gives 2
+1..3 gives 3
+0...3 gives 0
+0...3 gives 1
+0...3 gives 2
+the prices add up to 27
+```
+
+- The loop variable has its type written out, `int64:i`, and it must be the element's type exactly. An untyped `for (i in …)` is refused.
+- `1i64..3i64` includes 3. `0i64...3i64` stops before 3.
+- There is no C-style `for (int32:i = 0i32; i < 3i32; i += 1i32)`; it is refused. Use a range, or the counted loops below.
+- A range loop's variable is the loop's own counter, so you can't assign to it (`NITPICK-TYPE-108`). Copy it into a variable of your own (`int64:j = i;`) if you need one you can change, or use `while` for a counter that jumps.
+- A `for` needs no `decreases`: a range or an array always ends.
+
+## Counting with `till` and `loop`
+
+`till` and `loop` count for you. Inside the body, `$` is the current count, and it is always an `int64`, whatever type the bounds have. Name this one `ctl_counted`:
+
+```nitpick
+string:seen = "";
+seen = "till(4, 1):";
+till(4i32, 1i32) {
+    seen = seen + " " + int_to_string($);
+}
+nio_line(@out, seen) ?! E9;
+seen = "till(10, 3):";
+till(10i32, 3i32) {
+    seen = seen + " " + int_to_string($);
+}
+nio_line(@out, seen) ?! E9;
+seen = "loop(5, 8, 1):";
+loop(5i32, 8i32, 1i32) {
+    seen = seen + " " + int_to_string($);
+}
+nio_line(@out, seen) ?! E9;
+seen = "loop(10, 0, 4):";
+loop(10i32, 0i32, 4i32) {
+    seen = seen + " " + int_to_string($);
+}
+nio_line(@out, seen) ?! E9;
+
+int32:runs = 0i32;
+till(0i32, 1i32) {
+    runs += 1i32;
+}
+nio_line(@out, `till(0, 1) ran &{runs} times`) ?! E9;
+```
+
+It prints:
+
+```text
+till(4, 1): 0 1 2 3
+till(10, 3): 0 3 6 9
+loop(5, 8, 1): 5 6 7
+loop(10, 0, 4): 10 6 2
+till(0, 1) ran 0 times
+```
+
+- `till(limit, step)` counts up from 0 and stops before `limit`.
+- `loop(start, limit, step)` counts from `start` toward `limit` and stops before it. It works out the direction from the two bounds: `loop(10i32, 0i32, 4i32)` counts down, though the step is positive.
+- The step is only the size of each jump, so it must be positive. A step of `0` or a negative one is refused (`NITPICK-TYPE-068`). Because you never write the direction, it can't disagree with the bounds.
+- A `till` whose limit is 0 or less runs no trips.
+- Like `for`, these always end, so they need no `decreases`.
+
+## Knowing whether a loop ran: `when`, `then`, `end`
+
+`when` is a `while` that remembers whether its body ran at all. After the loop, `then` runs if the body ran at least once, and `end` runs if it never ran. Name this one `ctl_when`:
+
+```nitpick
+int32:n = 0i32;
+n = 3i32;
+when (n > 0i32) decreases n {
+    n -= 1i32;
+} then {
+    nio_line(@out, `started at 3: counted down to &{n}`) ?! E9;
+} end {
+    nio_line(@out, "started at 3: nothing to count") ?! E9;
+}
+n = 0i32;
+when (n > 0i32) decreases n {
+    n -= 1i32;
+} then {
+    nio_line(@out, `started at 0: counted down to &{n}`) ?! E9;
+} end {
+    nio_line(@out, "started at 0: nothing to count") ?! E9;
+}
+
+n = 5i32;
+when (n > 0i32) decreases n {
+    if (n == 2i32) { break; }
+    n -= 1i32;
+} then {
+    nio_line(@out, `started at 5, stopped early at &{n}: then ran`) ?! E9;
+} end {
+    nio_line(@out, `started at 5, stopped early at &{n}: end ran`) ?! E9;
+}
+```
+
+It prints:
+
+```text
+started at 3: counted down to 0
+started at 0: nothing to count
+started at 5, stopped early at 2: then ran
+```
+
+- Starting at 3, the body ran, so `then` ran. Starting at 0, the condition was false from the start, so `end` ran.
+- A `break` out of the body still counts as having run, so the third loop runs `then`.
+- Both clauses are optional. When both are written, exactly one of them runs, never both. This saves you a "did it run?" flag of your own.
+- A `when` states `decreases` or `unbounded`, like a `while`.
+- The compiler doesn't follow which clause will run, so a variable given its first value only inside `then` and `end` still counts as unset after the loop, even when both set it (`NITPICK-ASSIGN-001`). Give it a value before the loop.
+
+## Leaving early with `break` and `continue`
+
+`break` leaves the innermost loop, and `continue` skips to its next trip. To act on an outer loop, put a label before it. Name this one `ctl_break`:
+
+```nitpick
+int32:i = 0i32;
+while (i < 20i32) decreases 20i32 - i {
+    i += 1i32;
+    if (i % 3i32 != 0i32) { continue; }
+    if (i > 12i32) { break; }
+    nio_line(@out, `&{i} is a multiple of 3`) ?! E9;
+}
+
+rows: for (int64:r in 1i64..4i64) {
+    for (int64:c in 1i64..4i64) {
+        if (c > r) { continue rows; }
+        if (r * c == 6i64) { break rows; }
+        nio_line(@out, `&{r} x &{c} = &{r * c}`) ?! E9;
+    }
+}
+
+int32:k = 0i32;
+scan: while (k < 10i32) decreases 10i32 - k {
+    k += 1i32;
+    pick (k) {
+        (4i32) { break scan; },
+        (*)    { continue; }
+    }
+}
+nio_line(@out, `the scan stopped at &{k}`) ?! E9;
+```
+
+It prints:
+
+```text
+3 is a multiple of 3
+6 is a multiple of 3
+9 is a multiple of 3
+12 is a multiple of 3
+1 x 1 = 1
+2 x 1 = 2
+2 x 2 = 4
+3 x 1 = 3
+the scan stopped at 4
+```
+
+- In the first loop, `continue` skips the numbers that aren't multiples of 3, and `break` ends the loop after 12.
+- `rows:` labels the outer `for`. `continue rows;` moves on to the next row, and `break rows;` ends both loops at once, when `r * c` is 6.
+- Inside a `pick` arm, a bare `break` is refused (`NITPICK-TYPE-110`): an arm ends by itself, and in some other languages a `break` there leaves only the match, so the line could mean something else to the reader. To leave the loop from an arm, label the loop and write `break scan;`, as the last loop does. `continue` is allowed in an arm.
+- A `break` or `continue` with no loop around it is refused (`NITPICK-TYPE-109`). An `if` or a `pick` is not a loop.
+
+## Ending the program with `exit`
+
+`exit status;` ends the whole program at once, with that `int32` status. It may appear only in `main` and in `failsafe`. Anywhere else it is refused (`NITPICK-TYPE-010`), because it would skip every caller's error handling; a function reports trouble with `fail` instead, as the [errors page](05_ERRORS.md) shows. It isn't allowed inside a `defer` body either, even in `main` (`NITPICK-TYPE-040`).
+
+## Which loop to use
+
+| You want to | Use |
+|---|---|
+| repeat while a condition holds, with a number that shrinks each trip | `while (…) decreases …` |
+| repeat with no such number (an event loop, reading until the input ends) | `while (…) unbounded`, with the reason on the line above |
+| go through every element of an array, or a range of values | `for (T:x in …)` |
+| count from 0 up to a limit | `till(limit, step)` |
+| count between any two bounds, up or down | `loop(start, limit, step)` |
+| know afterwards whether the body ran at all | `when … then … end` |
+
+## In short
+
+- `if` takes a `bool` in parentheses; `is (c) : a : b` picks between two values.
+- `pick` runs the first arm that matches: values, lists, `a..b` and `a...b` ranges, `where` guards and `(*)`. It must cover every value, and it never falls through unless you write `fall`.
+- Every `while` and `when` says why it stops, `decreases` or `unbounded`; the `decreases` promise is checked as the program runs.
+- `for`, `till` and `loop` always end. `$` is the count in `till` and `loop`, and their step is always positive.
+- `break` and `continue` act on the innermost loop, or on a labelled one.
+- `exit` belongs to `main` and `failsafe` only.
+
+Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 3a45b7c4.
