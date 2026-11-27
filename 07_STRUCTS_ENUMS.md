@@ -82,7 +82,7 @@ q is (1, 2), r is (99, 2)
 - `Point{ x: 3i32, y: 4i32 }` is a struct literal: the type's name, then a value for each field by name.
 - A literal must give **every** field a value. There is no default, so `Point{ x: 3i32 }` is refused (`NITPICK-TYPE-027`: "this literal does not give it a value"). A name the struct doesn't have, such as `z: 5i32`, is refused too.
 - `p.x` reads a field, and `p.x = 10i32;` writes one. The other assignment forms work on a field as well, as `p.y += 1i32;` shows.
-- `Point:r = q;` copies `q`. `r` is a separate value, so changing `r.x` leaves `q` as it was. That holds for a struct whose fields are plain data, like these numbers. (A struct that owns memory, such as one with a `string` field, follows the ownership rules instead, which a later page covers.)
+- `Point:r = q;` copies `q`. `r` is a separate value, so changing `r.x` leaves `q` as it was. That holds for a struct whose fields are plain data, like these numbers. (A struct that owns memory, such as one with a `string` field, follows the ownership rules instead, which [page 8](08_STRINGS_MOVES.md) covers.)
 
 A field can itself be a struct; the next section's `Box` holds two `Point`s, and `b.low.x` reads through both.
 

@@ -18,6 +18,7 @@ Read these guides in order:
 5. [Errors and failsafe](05_ERRORS.md): functions that can fail and their `Result`, `?|`, `?!`, `raw` and `relay`, setting a result aside, declaring errors, `failsafe`, and `defer`.
 6. [Control flow](06_CONTROL.md): `if` and the `is` ternary, `pick` with ranges, guards and `fall`, the loops `while`, `for`, `till`, `loop` and `when`, labelled `break` and `continue`, `exit`, and which loop to use.
 7. [Structs and enums](07_STRUCTS_ENUMS.md): declaring and making a struct, fields, structs as parameters and results, `fixed`, a field with `limit<Rules>`, enums with tags or data, and why a `pick` over an enum must cover every variant.
+8. [Strings and moves](08_STRINGS_MOVES.md): a `string` owns its text, why `=` doesn't copy one, `.clone()`, comparing with `.eq` and ordering with `.cmp`, lending a string to a function, handing it over with `move`, and structs with a `string` field.
 
 The guides and [examples](https://github.com/alternative-intelligence-cp/nitpick-docs/tree/main/examples) come from the public [documentation repository](https://github.com/alternative-intelligence-cp/nitpick-docs), on branch `main`, with the guides at its top level.
 Clone it beside the compiler clone, so that `nitpick/` and `nitpick-docs/` share a parent folder.

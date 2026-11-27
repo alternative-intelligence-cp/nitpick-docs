@@ -113,6 +113,30 @@ and exits with status 20. `half(8i32)` works, so `?!` gives its value. `half(7i3
 
 Every `nio_line(…) ?! E9` on this page works the same way: if writing to the screen ever failed, the program would stop with `E9`.
 
+## Stopping the program yourself with `!!!`
+
+`?!` stops the program when a call fails. Sometimes there is no failing call: your own check finds that the program can't go on. `!!! ENeg;` sends the error you name straight to `failsafe`, the same way `?!` does. Name this one `err_bang`:
+
+```nitpick
+int32[3]:ages = [30i32, 7i32, -2i32];
+for (int32:n in ages) {
+    if (n < 0i32) { !!! ENeg; }
+    nio_line(@out, `age &{n} is fine`) ?! E9;
+}
+nio_line(@out, "every age is fine") ?! E9;
+```
+
+It prints:
+
+```text
+age 30 is fine
+age 7 is fine
+```
+
+and exits with status 21. The first two ages pass the check. At `-2` the check fails, so `!!! ENeg;` sends `ENeg` to `failsafe`, whose `(ENeg)` arm exits 21, and the last line never runs. It is a trap like `?!`.
+
+Use `?!` when the failure comes back from a call as a `Result`. Use `!!!` when your own code decides to stop and there is no `Result` to look at. Inside a function that can fail, `fail` hands an error to the caller instead, which can deal with it; `!!!` never returns to anyone.
+
 ## Passing a failure up with `relay`
 
 A function that can fail can hand a failure from a call straight up to its own caller with `relay`. Name this one `err_relay`; it adds these functions:
