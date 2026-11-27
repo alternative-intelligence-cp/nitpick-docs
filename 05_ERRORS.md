@@ -339,7 +339,7 @@ a[1] is 20
 a[2] is 30
 ```
 
-and exits with status 90. The array has three elements, so `a[3]` stops the program with `OutOfBounds`. Overflow (`IntOverflow`) and division by zero (`DivByZero`) work the same way; the [numbers page](04_NUMBERS.md) shows them. These are traps like `?!`: no `defer` runs, and `failsafe` picks the status.
+and exits with status 90. `decreases 4i64 - i` is the loop's promise that `4i64 - i` gets smaller on every trip, so the loop must end; the [control flow page](06_CONTROL.md) explains it. The array has three elements, so `a[3]` stops the program with `OutOfBounds`. Overflow (`IntOverflow`) and division by zero (`DivByZero`) work the same way; the [numbers page](04_NUMBERS.md) shows them. These are traps like `?!`: no `defer` runs, and `failsafe` picks the status.
 
 ## In short
 

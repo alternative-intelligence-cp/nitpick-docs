@@ -84,7 +84,7 @@ total 9000070000
 
 and exits with status 0.
 
-- The signed types are `int8`, `int16`, `int32` and `int64`, and the unsigned ones `uint8` to `uint64`. Pick one wide enough for every value the number can take; `int32` and `int64` are the usual choices for counts and sizes.
+- The everyday signed types are `int8`, `int16`, `int32` and `int64`, and the unsigned ones `uint8` to `uint64`; wider ones are covered under "Wide integers" below. Pick one wide enough for every value the number can take; `int32` and `int64` are the usual choices for counts and sizes.
 - On this page every integer literal names its type with a suffix: `100i8`, `200u8`, `9000000000i64`. A literal without one takes its type from where it's used, as in `int32:x = 5;`.
 - Two values of different types never mix by themselves. `count + big` is refused (`NITPICK-TYPE-007`), so you write the widening cast `count => int64` and the addition happens in `int64`.
 - A `uint64` prints its full value, also above the largest `int64`.
@@ -236,6 +236,7 @@ It prints:
 2^200 / 3 is 535646014752996758513987364113720867507400997927597611767125 rem 1
 ```
 
+`decreases rest` in `wide_text` is the loop's promise that `rest` gets smaller on every trip, so the loop must end; the [control flow page](06_CONTROL.md) explains it.
 The loop counter is a `uint32` because `int32 => uint128` is refused: a negative `int32` has no `uint128` value. `34!` still fits in a `uint128`; `35!` would overflow and stop the program.
 
 ## Floats

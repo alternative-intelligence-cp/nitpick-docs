@@ -169,9 +169,9 @@ func:failsafe = int32(Error:e) {
         (WildLeak) { exit 100i32; },
         (StackExhausted) { exit 101i32; },
         (MachineFault) { exit 102i32; },
-        (*) { exit 99i32; }
+        (*) { exit 103i32; }
     }
-    exit 99i32;
+    exit 103i32;
 };
 ```
 
