@@ -271,7 +271,7 @@ a copy of its text: fresh
 - `describe` takes a plain parameter, so the whole `Label` is lent to it, string and all, and `a` is still usable after the call.
 - `a.text = a.text + " v2";` builds new text and stores it in the field; the old text is freed.
 - `Label:b = a;` is refused (`NITPICK-TYPE-046`, "`Label` owns storage … so it is move-only"), just as for a string. `move(a)` hands over the whole struct, and `retire` takes it with a `move` parameter.
-- Moving an owning field, such as the `string` `text`, moves the binding it belongs to. After `string:t = move(a.text);`, reading `a.uses` is refused (`NITPICK-MOVE-001`), even though `uses` is a number. Move the whole struct, or `.clone()` the field, as the last lines do.
+- Moving any field out of a struct, even a number, moves the whole binding it belongs to. After `string:t = move(a.text);`, reading `a.uses` is refused (`NITPICK-MOVE-001`), even though `uses` is a number. Move the whole struct, or `.clone()` the field, as the last lines do. To copy a number field, just read it: `int32:n = a.uses;`, with no `move`.
 - Assigning a whole new `Label` to `a` makes it usable again.
 
 ## In short
@@ -281,6 +281,6 @@ a copy of its text: fresh
 - `+` makes a new string; compare strings with `.eq`, not `==`, and order them with `.cmp`, not `<`.
 - A plain parameter lends a string: the function reads it and the caller keeps it. A `move` parameter takes it, and the caller writes `move(...)`.
 - A moved-from binding can't be read until you assign it again.
-- A struct with a `string` field follows the same rules, and moving an owning field, such as a `string`, moves its whole binding.
+- A struct with a `string` field follows the same rules, and moving any of its fields moves its whole binding.
 
 Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 3a45b7c4.
