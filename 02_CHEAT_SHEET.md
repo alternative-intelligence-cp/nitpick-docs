@@ -73,6 +73,15 @@ Parentheses make grouping explicit.
 | `if (flag) { ... } else { ... }` | Selects a branch. |
 | `for (int32:i in 1i32..3i32)` | Inclusive range: 1, 2, 3. |
 | `for (int32:i in 0i32...3i32)` | Half-open range: 0, 1, 2. |
+| `for (int32:v in a)` | Walk an array, a slice or an `Iterator` value. `v` is a copy of each element. |
+| `while (x < 3i32) decreases 3i32 - x { x += 1i32; }` | Loop while the condition holds. Every `while` says why it ends: `decreases E`, a whole number that gets smaller on every trip and never goes below zero (checked on every trip; your failsafe may need a DecreasesViolated arm), or `unbounded`. With neither, or with both, it's refused (`NITPICK-TYPE-072`). |
+| `while (true) unbounded { ... }` | A loop that may never end, such as an event loop or reading to the end of input. Give the reason in a comment on the line above, and leave the loop with `break`. |
+| `when (k > 0i32) decreases k { ... } then { ... } end { ... }` | A `while` that knows whether its body ran. `then` runs if the body ran at least once, even when it left by `break`; `end` runs only if the body never ran. Both clauses are optional. |
+| `till(4i32, 1i32) { s += $; }` | Count up from 0 to just below the limit, by the step: `$` is 0, 1, 2, 3. `$` is always an `int64`. |
+| `loop(0i32, 10i32, 3i32) { ... }` | Count from the start toward the limit, which is left out: 0, 3, 6, 9. |
+| `loop(3i32, 0i32, 1i32) { ... }` | The bounds give the direction: 3, 2, 1. The step is always positive: a zero or negative literal step is refused (`NITPICK-TYPE-068`), and a computed one is checked at run time (BadStep). |
+| `break;` `continue;` | Leave the innermost loop, or skip to its next trip. With no loop open, or a label no open loop has, it's refused (`NITPICK-TYPE-109`). A bare `break` in a `pick` arm is refused (`NITPICK-TYPE-110`); use a label. |
+| `outer: for (...) { for (...) { ... continue outer; ... } }` | Name a loop to continue or leave it from inside another loop: `continue outer;` or `break outer;`. |
 | `pick (n) { (6i32) { ... }, (*) { ... } }` | Match 6, otherwise the wildcard. |
 | `defer { x = 7i32; }` | Run a deferred block when its enclosing scope exits. |
 
