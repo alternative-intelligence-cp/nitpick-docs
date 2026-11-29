@@ -1,18 +1,12 @@
 # Driver model and Bridge guide
 
-> **Caution:** The Bridge has one open fault, DEF-719: a live Bridge's shared region can be unmapped through a copy of its `shm` field (`Shm:s = b.shm; shm_unmap(@s);`), and the next stub call then writes its arguments through the unmapped region.
-> Read it in [meta/roadmap/OPEN_DECISIONS.md](https://github.com/alternative-intelligence-cp/nitpick/blob/main/meta/roadmap/OPEN_DECISIONS.md) in the compiler repository.
-> Until it is fixed, never copy a Bridge's `shm` field, and never call `shm_unmap` on a region a Bridge holds: `bridge_close` and `bridge_reap` release it.
-> Five earlier Bridge faults (DEF-704 to DEF-707 and DEF-712) are fixed in compiler commit b72e801c (2026-11-20); with an older compiler, update the clone first.
-> The example in this guide builds and runs as shown at 226ebb99, at -O0 and -O2.
-> This note comes out of the guide when DEF-719 is fixed.
-
 ## Files and tools
 
 Follow [INSTALL.md](https://github.com/alternative-intelligence-cp/nitpick/blob/main/INSTALL.md) for the source installation and keep the compiler clone.
 Use the SDK header at `sdk/npkdrv.h` in that clone; no separate header download is needed.
 This example also uses the clone's `lib/nbridge.npk` and `lib/nio.npk`.
 The driver needs a C11 compiler available as `cc` and Linux C development headers, in addition to INSTALL.md's tools.
+Use a compiler clone at commit 3a45b7c4 or later: older clones still have Bridge faults that have since been fixed.
 GCC or Clang can provide `cc`; the commands below use `cc`.
 
 Clone the public [documentation repository](https://github.com/alternative-intelligence-cp/nitpick-docs) beside the compiler clone, so that `nitpick/` and `nitpick-docs/` share a parent folder.
@@ -180,6 +174,7 @@ The C signature table and the `extern` declarations list the same three methods 
 In this example, `ping(42)` returns 43, `render_ppm(400, 300, 255)` returns 120000, and `filter_image` returns 920 for the four bytes shown.
 The C driver writes `canvas_output.ppm` in the working directory, with a 400 by 300 image.
 `move(br) ?! E9` takes the Bridge from the spawn result; `bridge_close` and `bridge_reap` finish this example's driver session.
+A Bridge's `shm` field is a `Shm`, which owns its storage and is move-only: copying it (`Shm:s = b.shm;`) is refused (`NITPICK-TYPE-046`).
 
 ## Build and run
 
@@ -210,4 +205,5 @@ func:start = int64(wild int8->:p) { pass (relay clone_exec(p)); };
 func:retire = NIL(int64:slot) never fails { driver_retire(slot); pass NIL; };
 ```
 
-Checked against compiler commit 64861f8. The caution note and the example were checked again at 226ebb99.
+Checked against compiler commit 64861f8, the example again at 226ebb99, and the whole guide at 3a45b7c4.
+Re-walked at 3a45b7c4 by Claude Duet (Opus 5.5) on 2026-11-24; the example built and run again at -O0 and -O2, and the fixes checked, by Nitpick management (Claude) on 2026-11-29.

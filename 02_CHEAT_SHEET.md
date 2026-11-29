@@ -176,13 +176,13 @@ Parentheses make grouping explicit.
 
 | Example | Meaning |
 |---|---|
-| `List<int32>:xs = raw list_init::<int32>(4i64);` | A list with an element type and initial capacity. May need LimitViolated and DecreasesViolated. |
+| `List<int32>:xs = raw list_init::<int32>(4i64);` | A list with an element type and initial capacity. May need IntOverflow and LimitViolated. |
 | `arena<int64>:a = arena_make(4i64); arena<int64>->:p = @a;` | An arena and its address; create it with an element type and capacity. May need StaleHandle. |
 | `shared_arena<int64>:a = shared_arena_make(4i64); a.destroy();` | A shared arena with an element type and capacity. Release it with `a.destroy();`: one never destroyed is a leak, and the program reaches `failsafe` with WildLeak at exit. May need StaleHandle. |
 | `Handle<int64>:h = a.alloc(7i64);` | On a shared arena `a`: stores the value once and returns its handle. A plain `arena`'s `a.alloc()` takes no argument. May need StaleHandle. |
 | `atomic<int32>:at = 0i32;` then `.load()`, `.store(v)`, `.swap(v)`, `.fetch_add(v)`, `.fetch_sub(v)`, `.compare_exchange(old, new)` | An atomic scalar, created from a plain value, and its read, write, exchange and arithmetic operations. |
 | `wild int8->:p = alloc(8i64); dalloc(p);` | Allocate a byte block, hold its wild pointer, then release it. |
-| `wildx uint8->:p = wildx_alloc(16i64) =>! wildx uint8->; wildx_seal(p); wildx_call(p, arg); wildx_free(p);` | Allocate executable memory, seal it, call it, then release it; the call requires machine code and an int64 argument. |
+| `wildx uint8->:p = wildx_alloc(16i64) =>! wildx uint8->; wildx_seal(p); discard(wildx_call(p, arg)); wildx_free(p);` | Allocate executable memory, seal it, call it, then release it; the call requires machine code and an int64 argument. |
 | `aalloc(16i64, 32i64)` | Allocate a byte block with an alignment argument. |
 | `calloc(4i64, 8i64)` | Allocate a zero-filled block with count and element size. |
 | `ralloc(p, 32i64)` | Resize a byte allocation. |
@@ -201,7 +201,7 @@ Parentheses make grouping explicit.
 | `acquires 2i32; gives` | Concurrency contracts: `acquires N` marks a function as acquiring a lease; `gives` marks a factory whose return hands its channels to the caller. See `meta/specs/CONCURRENCY_REFERENCE.md`. |
 | `prove(1i32 == 1i32);` | A compile-time obligation: with `--obligations DIR` it is written to a file for Z3 to check (see `examples/03_contracts`). A plain build lowers it to nothing. |
 | `assert_static(1i32 == 1i32);` | Evaluate a constant condition at compile time; a false condition stops compilation. |
-| `Rules<int64>:small = { $ >= 0i64, $ <= 100i64 }; limit<small> int64:n = 7i64;` | Name a rule and apply it to a binding; violations can need a LimitViolated arm. |
+| `Rules<int64>:small = { $ >= 0i64, $ <= 100i64 }; limit<small> int64:n = 7i64;` | Name a rule and apply it to a binding: the `Rules` line is a module-scope declaration (inside a function body it is refused, `NITPICK-PARSE-002`), and `limit<name>` goes on the binding; violations can need a LimitViolated arm. |
 
 ## Driver calls
 
@@ -211,7 +211,7 @@ Parentheses make grouping explicit.
 | `clone_exec(p)` | Launch a child using a parameter block; see the [driver guide](03_DRIVER_MODEL_GUIDE.md#low-level-driver-calls) for types and context. |
 | `driver_retire(slot);` | Retire a child registry slot after reaping; see the [driver guide](03_DRIVER_MODEL_GUIDE.md#low-level-driver-calls) for types and context. |
 
-The nbridge import/interface rows may also need `nbridge.EDriverSpawn`, `nbridge.EDriverFault`, `nbridge.EDriverProtocol`, `nbridge.EDriverDeadline`, `nbridge.EDriverError`, `nbridge.ERingFull`, `nbridge.EBridgePoisoned`, `nbridge.EShmCreate`, `nbridge.EShmSeal`, `nbridge.EShmMap`, `nbridge.DeadlineExceeded`, `nbridge.DriverLeak` and `BadPath`. Use the names the compiler reports; the complete driver program shows its imported names.
+The nbridge import/interface rows may also need `nbridge.EDriverSpawn`, `nbridge.EDriverFault`, `nbridge.EDriverProtocol`, `nbridge.EDriverDeadline`, `nbridge.EDriverError`, `nbridge.ERingFull`, `nbridge.EBridgePoisoned`, `nbridge.EShmCreate`, `nbridge.EShmSeal`, `nbridge.EShmMap`, `DeadlineExceeded` and `prelude.BadPath`. Use the names the compiler reports; the complete driver program shows its imported names.
 
 Numeric literals use base suffixes. The prefixes `0x`, `0b` and `0o` are refused with `NITPICK-LEX-003`.
 
@@ -219,5 +219,6 @@ Further reading: `meta/specs/MEMORY_REFERENCE.md` and `meta/specs/VERIFICATION_R
 For types, operators and literals: `meta/specs/TYPE_REFERENCE.md`, `meta/specs/OP_REFERENCE.md` and `meta/specs/LEXICAL_REFERENCE.md`.
 For declarations and calls: `meta/specs/MODULE_REFERENCE.md`, `meta/specs/TRAITS_REFERENCE.md`, `meta/specs/CONTROL_REFERENCE.md` and `meta/specs/BUILTIN_REFERENCE.md`.
 
-Checked against compiler commits 64861f8 and 226ebb99.
+Checked against compiler commits 64861f8, 226ebb99 and 3a45b7c4.
 Walked at 226ebb99 by Muse Wonder (Meta), every step and row in a complete program; re-run, and the rows changed on 2026-11-20 checked, by Nitpick management (Claude).
+Re-walked at 3a45b7c4 by Claude Duet (Opus 5.5) on 2026-11-24, with its fixes checked by Nitpick management (Claude) on 2026-11-29.

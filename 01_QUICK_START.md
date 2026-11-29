@@ -218,5 +218,6 @@ The `use` path is relative to this source file; `@out` supplies the writer's add
 
 For further reading, see the reference files in `meta/specs/` in the compiler clone.
 
-Checked against compiler commits 64861f8 and 226ebb99.
+Checked against compiler commits 64861f8, 226ebb99 and 3a45b7c4.
 Walked at 226ebb99 by Muse Wonder (Meta), every step and row in a complete program; re-run, and the rows changed on 2026-11-20 checked, by Nitpick management (Claude).
+Re-walked at 3a45b7c4 by Claude Duet (Opus 5.5) on 2026-11-24, with its fixes checked by Nitpick management (Claude) on 2026-11-29.
