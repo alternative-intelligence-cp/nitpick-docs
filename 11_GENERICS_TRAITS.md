@@ -1,0 +1,257 @@
+# Generics and traits
+
+Drafted by Claude Duet (Opus 5.5); read by Muse Wonder (Meta).
+
+So far every function has taken parameters of one named type, and every struct has held fields of one named type. This page shows how to write one function for several types, and one struct that can hold several types, with a type parameter `T`. It then shows how to say what a type can do, with a trait, and how a generic function asks for that, with a bound.
+Read the [quick start](01_QUICK_START.md) first; this page builds and runs programs the same way. The [numbers page](04_NUMBERS.md) explains the number types and their suffixes, the [errors page](05_ERRORS.md) explains `?! E9`, `raw`, `never fails` and `failsafe`, the [structs and enums page](07_STRUCTS_ENUMS.md) explains structs, and the [arrays and lists page](09_ARRAYS_LISTS.md) first used the `::<int64>` in `list_init::<int64>(4i64)`, which this page explains.
+
+## How to run the examples
+
+Every example is a complete program. Save each one at the root of the compiler clone, beside `lib/`, under the file name its `mod:` line gives, then build and run it as in the quick start:
+
+```sh
+npkbuild gt_choose
+./gt_choose
+```
+
+The first program is shown in full. Later sections show the declarations they add above `main`, and the lines of `main` between `NioW:out = raw nio_stdout();` and `nio_end(@out) ?! E9;`. Put them in place in a copy of the first program, and change the `mod:` line and the file name to the section's name.
+
+Every example ends with the same `failsafe` as the [structs and enums page](07_STRUCTS_ENUMS.md). Every program on this page exits with status 0.
+
+The types on this page are plain data: numbers and plain structs of numbers. Generics over strings, lists and other types that own memory follow further rules and are left for a later page.
+
+## One function for several types
+
+Save this as `gt_choose.npk`:
+
+```nitpick
+mod:gt_choose;
+use "./lib/nio.npk".*;
+error:E9;
+
+func:choose<T: Copy> = T(bool:first, T:a, T:b) never fails {
+    if (first) { pass a; }
+    pass b;
+};
+
+func:main = int32(cstring[]:_~argv) {
+    NioW:out = raw nio_stdout();
+
+    int32:small = raw choose(true, 3i32, 9i32);
+    int64:big = raw choose(false, 3i64, 9000000000i64);
+    flt64:half = raw choose(true, 0.5f64, 1.5f64);
+    nio_line(@out, `choose gave &{small}, &{big} and &{half}`) ?! E9;
+
+    int64:n = raw choose::<int64>(false, 10, 20);
+    nio_line(@out, `with ::<int64> it gave &{n}`) ?! E9;
+
+    nio_end(@out) ?! E9;
+    exit 0i32;
+};
+
+func:failsafe = int32(Error:e) {
+    pick (e) {
+        (E9)                { exit 9i32; },
+        (LimitViolated)     { exit 8i32; },
+        (IntOverflow)       { exit 3i32; },
+        (OutOfBounds)       { exit 90i32; },
+        (DecreasesViolated) { exit 91i32; },
+        (HeapOom)           { exit 92i32; },
+        (HeapBadRequest)    { exit 93i32; },
+        (Unreachable)       { exit 94i32; },
+        (WildLeak)          { exit 95i32; },
+        (StackExhausted)    { exit 96i32; },
+        (MachineFault)      { exit 97i32; },
+        (*)                 { exit 99i32; }
+    }
+    exit 99i32;
+};
+```
+
+It prints:
+
+```
+choose gave 3, 9000000000 and 0.5
+with ::<int64> it gave 20
+```
+
+- `func:choose<T: Copy>` declares a **type parameter** `T`, in angle brackets after the function's name. Inside `choose`, `T` stands for whatever type the caller uses; the parameters `a` and `b` and the result are all `T`.
+- The compiler makes one copy of `choose` for each type it is called with: here `int32`, `int64` and `flt64`. The body itself is checked only once, against its bounds, as the section on bounds below explains.
+- `: Copy` is a **bound**, which the section on bounds below explains. This one says that a `T` can be copied, so `pass a;` hands out a copy of `a`. Every number type has it. Without it, `func:choose<T>` is refused (`NITPICK-TYPE-047`, "this parameter was lent, not given"), because `a` and `b` are lent to `choose`, not given, so `pass a;` would hand out something `choose` doesn't own (the [strings and moves page](08_STRINGS_MOVES.md) has the lent and given rules). The body is refused as written, whatever types it is called with. With `T: Copy`, `pass a;` hands out a copy instead.
+- Usually the compiler works `T` out from the arguments, and you write nothing: `choose(true, 3i32, 9i32)` is `choose` at `int32`. Both values must be the same `T`, so `choose(true, 3i32, 9i64)` is refused (`NITPICK-TYPE-007`, "expected `int32`, found `int64`").
+- When the arguments don't settle `T`, write it yourself with the **turbofish**, `::<…>` after the function's name: `choose::<int64>(false, 10, 20)`. The literals `10` and `20` have no suffix, so they take `T`'s type, `int64`. Without the turbofish, `choose(false, 10, 20)` is refused (`NITPICK-TYPE-022`, "`T` cannot be inferred from this call to `choose`; write it with the turbofish").
+- This is why the [arrays and lists page](09_ARRAYS_LISTS.md) writes `list_init::<int64>(4i64)`: the only argument is the room to make, so nothing in the call says what the list holds.
+
+## A struct for several types
+
+A struct can take a type parameter too. Name this one `gt_pair`. It adds:
+
+```nitpick
+struct:Pair<T> = {
+    T:first;
+    T:second;
+};
+
+func:first_of<T: Copy> = T(Pair<T>:p) never fails {
+    pass p.first;
+};
+```
+
+and its `main` runs:
+
+```nitpick
+Pair<int32>:size = Pair{first: 640i32, second: 480i32};
+Pair<flt64>:span = Pair{first: -1.5f64, second: 2.25f64};
+nio_line(@out, `size is &{size.first} by &{size.second}`) ?! E9;
+nio_line(@out, `span runs from &{span.first} to &{span.second}`) ?! E9;
+
+size.second = 360i32;
+nio_line(@out, `size is now &{size.first} by &{size.second}`) ?! E9;
+nio_line(@out, `the first of each: &{raw first_of(size)} and &{raw first_of(span)}`) ?! E9;
+```
+
+It prints:
+
+```
+size is 640 by 480
+span runs from -1.5 to 2.25
+size is now 640 by 360
+the first of each: 640 and -1.5
+```
+
+- `struct:Pair<T>` has two fields of type `T`. `Pair<int32>` is a pair of `int32`s and `Pair<flt64>` a pair of `flt64`s: two different types made from one declaration.
+- In a type, the type argument goes in plain angle brackets: `Pair<int32>:size`. The literal names the struct alone, `Pair{first: 640i32, second: 480i32}`, and the binding's type says what `T` is. Writing `Pair<int32>{first: 640i32, …}` is refused (`NITPICK-PARSE-002`, "expected an expression").
+- Fields are read and written as in any struct.
+- `first_of` takes a `Pair<T>` and gives its first field. It is called at `Pair<int32>` and at `Pair<flt64>`, and the compiler works out `T` from the pair each time.
+
+## Saying what a type can do: traits
+
+A **trait** names methods that a type promises to have. An **`impl`** supplies them for one type. Name this one `gt_trait`. It adds:
+
+```nitpick
+trait:Shape = {
+    func:area = int64(Self:self) never fails;
+    func:sides = int32(Self:self) never fails;
+};
+
+struct:Rect = {
+    int64:w;
+    int64:h;
+};
+
+impl:Rect:Shape = {
+    func:area = int64(Rect:self) never fails {
+        pass self.w * self.h;
+    };
+    func:sides = int32(Rect:self) never fails {
+        pass 4i32;
+    };
+};
+```
+
+and its `main` runs:
+
+```nitpick
+Rect:r = Rect{w: 3i64, h: 5i64};
+nio_line(@out, `r has &{raw r.sides()} sides and an area of &{raw r.area()}`) ?! E9;
+nio_line(@out, `Shape.area(r) is the same call: &{raw Shape.area(r)}`) ?! E9;
+```
+
+It prints:
+
+```
+r has 4 sides and an area of 15
+Shape.area(r) is the same call: 15
+```
+
+- `trait:Shape` declares two methods, `area` and `sides`, with their signatures and no bodies. In a trait, `Self` stands for the type that implements it, and `self` is the value the method is called on.
+- `impl:Rect:Shape` says that `Rect` implements `Shape`: the type comes first, then the trait. It gives each method a body, with `Rect` in place of `Self`.
+- `r.area()` calls `Rect`'s `area` with `r` as `self`. `Shape.area(r)` is the same call with the trait named; you need that form only when two traits a type implements have a method of the same name.
+- The trait declares both methods `never fails`, so the impl's methods are `never fails` too, and callers use `raw`.
+
+The impl has to match the trait exactly:
+
+- An impl that leaves a method out is refused (`NITPICK-TYPE-014`, "`Shape` requires method `sides`, and this impl does not supply it"). The calls to the missing method are refused as well (`NITPICK-TYPE-019`).
+- A method with a different signature from the trait's is refused (`NITPICK-TYPE-014`, "`area` does not have the signature `Shape` declares for it"); here, `area` written as `int32(Rect:self)` where the trait says `int64(Self:self)`.
+- An impl method that leaves out the trait's `never fails` is refused (`NITPICK-TYPE-041`, "`sides` drops the `never fails` its trait declares").
+- A type implements a trait at most once. A second `impl:Rect:Shape` is refused (`NITPICK-TYPE-013`, "`Shape` is already implemented for `Rect` …; a trait has at most one implementation per type"). The compiler also reports each call to `area` and `sides` as ambiguous (`NITPICK-TYPE-020`), naming `Shape` twice; the first error is the one to fix.
+
+## Asking for a trait: bounds
+
+A bound `T: Shape` on a generic function says that it takes only types that implement `Shape`, and lets its body call `Shape`'s methods on a `T`. Name this one `gt_bound`. It adds the same `Shape` and `Rect` as `gt_trait`, a second shape, and two generic functions:
+
+```nitpick
+trait:Shape = {
+    func:area = int64(Self:self) never fails;
+    func:sides = int32(Self:self) never fails;
+};
+
+struct:Rect = {
+    int64:w;
+    int64:h;
+};
+
+impl:Rect:Shape = {
+    func:area = int64(Rect:self) never fails {
+        pass self.w * self.h;
+    };
+    func:sides = int32(Rect:self) never fails {
+        pass 4i32;
+    };
+};
+
+struct:Square = {
+    int64:side;
+};
+
+impl:Square:Shape = {
+    func:area = int64(Square:self) never fails {
+        pass self.side * self.side;
+    };
+    func:sides = int32(Square:self) never fails {
+        pass 4i32;
+    };
+};
+
+func:is_large<T: Shape> = bool(T:s) never fails {
+    pass raw s.area() > 20i64;
+};
+
+func:edges<T: Shape> = int32(T:s, int32:count) never fails {
+    pass raw s.sides() * count;
+};
+```
+
+and its `main` runs:
+
+```nitpick
+Rect:r = Rect{w: 3i64, h: 5i64};
+Square:q = Square{side: 6i64};
+nio_line(@out, `is r large? &{raw is_large(r)}`) ?! E9;
+nio_line(@out, `is q large? &{raw is_large(q)}`) ?! E9;
+nio_line(@out, `three of each have &{raw edges(r, 3i32) + raw edges(q, 3i32)} edges`) ?! E9;
+```
+
+It prints:
+
+```
+is r large? false
+is q large? true
+three of each have 24 edges
+```
+
+- `is_large` and `edges` are each written once and called with a `Rect` and with a `Square`. Inside them, `s.area()` and `s.sides()` call the impl of whatever type `T` is.
+- Passing a type that doesn't implement `Shape` is refused at the call (`NITPICK-TYPE-017`, "`Circle` does not implement `Shape`, which `is_large`'s parameter `T` requires").
+- A generic body may use only what its bounds give. If `Rect` also implements a second trait with a method `code`, `s.code()` inside `is_large` is still refused (`NITPICK-TYPE-019`, "`T` has no method `code`; its bounds are `Shape`"), because `is_large` must work for every `Shape`, not just `Rect`. For the same reason a field is out of reach: `s.w` is refused (`NITPICK-TYPE-019`, "`T` has no member `w`").
+- The compiler checks a generic body once, against its bounds, and not again for each type it is called with. A mistake in it is reported where you wrote it, not at some later call.
+- No bound gives an operator. In a generic body, `a > b` on two `T` values is refused (`NITPICK-TYPE-008`, "`T` has no ordering: only integers, floats and characters have one"), even with the prelude's `Ord` as a bound. That's why `choose` takes a `bool` to pick with. To compare two `T` values, call a method that the bound declares.
+
+## In short
+
+- `func:name<T> = …` and `struct:Name<T> = { … }` take a type parameter `T`. The compiler makes one copy for each type they are used with.
+- The compiler usually works `T` out from the arguments. When it can't, write it with the turbofish: `choose::<int64>(…)`, `list_init::<int64>(…)`. In a type, write plain brackets: `Pair<int32>`.
+- A `T` can be copied only under the bound `T: Copy`, which every number type has.
+- `trait:Name = { … };` lists methods with `Self`; `impl:Type:Trait = { … };` gives them bodies for one type, with exactly the trait's signatures, once per type.
+- `T: Trait` on a generic function lets its body call the trait's methods, and nothing else, and refuses a type without the impl at the call.
+
+Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 3a45b7c4.

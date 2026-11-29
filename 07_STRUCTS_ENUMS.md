@@ -366,7 +366,7 @@ This is what makes enums safe to grow. If you later add a `Circle` variant to `S
 
 `(*)` changes that. `has_corners` would still compile after you add `Circle`, because its `(*)` arm takes `Circle` too, and it would say a circle has corners. So use `(*)` only where "everything else" really is the right answer for variants that don't exist yet, and name each variant everywhere else, as `area` does.
 
-Structs and enums can also take type parameters, such as an enum that holds a value of any one type; a later page covers these generic types.
+Structs and enums can also take type parameters, such as an enum that holds a value of any one type. The [generics and traits page](11_GENERICS_TRAITS.md) covers generic structs and functions; generic enums come on a later page.
 
 ## In short
 
