@@ -22,6 +22,7 @@ Read these guides in order:
 9. [Arrays and lists](09_ARRAYS_LISTS.md): fixed-size arrays and their length, reading and writing an element, looping over an array, an index out of range, the growable `List<T>`, arrays of plain structs, and passing arrays and lists to functions.
 10. [Modules](10_MODULES.md): a program in several files, the ways to import, what `pub` exposes and what stays private, re-exporting with `pub use`, sharing a struct and a rule, errors across modules, import cycles, and name clashes.
 11. [Generics and traits](11_GENERICS_TRAITS.md): one function for several types, a struct for several types, when to write `::<T>`, traits and their `impl`, bounds such as `T: Shape`, why a generic body may use only what its bounds give, and the refusals of common mistakes.
+12. [Ternary and nonary numbers](12_TERNARY_NONARY.md): balanced ternary and nonary digits and place values, the types `trit`, `tryte`, `nit` and `nyte`, their literals, arithmetic and `ERR`, three-valued logic, reading one digit, and casts.
 
 The guides and [examples](https://github.com/alternative-intelligence-cp/nitpick-docs/tree/main/examples) come from the public [documentation repository](https://github.com/alternative-intelligence-cp/nitpick-docs), on branch `main`, with the guides at its top level.
 Clone it beside the compiler clone, so that `nitpick/` and `nitpick-docs/` share a parent folder.

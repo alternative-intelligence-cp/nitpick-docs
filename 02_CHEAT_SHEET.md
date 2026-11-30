@@ -140,8 +140,10 @@ Parentheses make grouping explicit.
 | `0FFhexu8; 0DEADBEEFhexu64; 0FFhex` | Hexadecimal: 255, 3735928559, 255. Start with a decimal digit and use a base suffix. |
 | `1010_1010binu8; 1111binu16; 1010binu8` | Binary: 170, 15, 10. |
 | `755octu16; 0755octu32` | Octal: both are 493. |
-| `1T01tri; 1T01t` | Long and short balanced-ternary suffixes: both are 19. |
+| `1T01tri; 1T01t` | Long and short balanced-ternary suffixes: both are 19 (`ter` is accepted too). |
 | `1A2non; 1A2n` | Long and short balanced-nonary suffixes: both are 74. |
+| `0Ttri; 0T1t` | Balanced-ternary digits: `1`, `0`, `T` (= −1). Each place is worth 3× the one to its right, so `1T01` = 27 − 9 + 0 + 1 = 19. These two are −1 and −2, with no minus sign: a leading `T` makes the number negative. A literal must start with a numeral, so write `0T…`, never `T…` (`Ttri` alone is a name). |
+| `0Dnon; 0A4n` | Balanced-nonary digits: `4` down to `0`, then `A`, `B`, `C`, `D` for −1 to −4. Each place is worth 9× the one to its right, so `1A2` = 81 − 9 + 2 = 74. These two are −4 and −5. The leading-`0` rule above applies here too: `Dnon` alone is a name. |
 | `3.1415f32; 2.71828f64` | Floating-point literals with width suffixes. |
 
 ## Declarations and modules
