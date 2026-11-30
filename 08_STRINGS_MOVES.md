@@ -1,13 +1,13 @@
 # Strings and moves
 
-Drafted by Claude Duet (Opus 5.5); read by Muse Wonder (Meta).
+Drafted by Claude Duet (Opus 5.5); read by Muse Wonder (Meta); corrected after reads by Sol and Astra (OpenAI).
 
-A number is just bits, and copying it costs nothing. A `string` is different: it owns a block of memory that holds its text, and Nitpick makes sure every such block has exactly one owner, which frees it once. This page shows what that means in practice: what `=` does with a string, what happens when you pass one to a function or return one, how `move` hands a string to a new owner, and how all of this carries over to a struct with a `string` field.
+A number is just bits, and copying it costs nothing. A `string` is different: it can own a block of memory that holds its text, and Nitpick makes sure every such block has exactly one owner, which frees it once. This page shows what that means in practice: what `=` does with a string, what happens when you pass one to a function or return one, how `move` hands a string to a new owner, and how all of this carries over to a struct with a `string` field.
 Read the [quick start](01_QUICK_START.md) first; this page builds and runs programs the same way. The [errors page](05_ERRORS.md) explains `?! E9` and `failsafe`, and the [structs and enums page](07_STRUCTS_ENUMS.md) explains structs.
 
 ## How to run the examples
 
-Every example is a complete program. Save each one at the root of the compiler clone, beside `lib/`, under the file name its `mod:` line gives, then build and run it as in the quick start:
+The first example is a complete program, and the later ones are pieces to put into a copy of it, as described below. Save each program at the root of the compiler clone, beside `lib/`, under the file name its `mod:` line gives, then build and run it as in the quick start:
 
 ```sh
 npkbuild sm_owns
@@ -69,11 +69,11 @@ longer is hello, world, 12 bytes
 greeting is now hello!
 ```
 
-- A `string` is a small header (where the text is, how long it is, how much room there is) and a block of memory holding the text. The binding `greeting` owns that block.
+- A `string` is a small header (where the text is, how long it is, how much room there is) and its text. A literal such as `"hello"` owns no block: its text is part of the program, and its room, `greeting.cap`, is 0. A string made while the program runs, such as `greeting + ", world"`, gets a block of memory of its own, and its binding owns that block.
 - `greeting.len` is the length in bytes, an `int64`.
 - `greeting + ", world"` makes a **new** string with its own block. `greeting` keeps its own text, as the first line shows.
-- `greeting = greeting + "!";` builds the new text first, then gives it to `greeting`. The old block is freed at that point, because nothing owns it any more.
-- When a binding's block ends, the string it owns is freed. That is the only way a string is released. `drop` has nothing to do with it: `drop greeting;` is refused (`NITPICK-TYPE-007`, "`drop` needs a `Result`, and this is `string`"). To free a string early, declare it inside an inner block `{ … }` that ends where you want it gone.
+- `greeting = greeting + "!";` builds the new text first, then gives it to `greeting`, which now owns a block. Whatever block a string owned before such an assignment is freed at that point, because nothing owns it any more; here the old text was the literal, so there was nothing to free.
+- When a binding's block ends, the string it owns is freed; that and an assignment over it, as above, are how a string is released. `exit`, which ends these programs' `main`, frees nothing: the program stops, and the operating system takes back all its memory. `drop` has nothing to do with it: `drop greeting;` is refused (`NITPICK-TYPE-007`, "`drop` needs a `Result`, and this is `string`"). To free a string early, declare it inside an inner block `{ … }` that ends where you want it gone.
 - `cstring`, the type of `main`'s `argv`, follows the same rules as `string`; these pages only read it.
 
 ## `=` does not copy a string
@@ -88,7 +88,7 @@ nio_line(@out, second) ?! E9;
 
 The error is `NITPICK-TYPE-046`: "`string` owns storage that is released at scope exit, so it is move-only". There are two ways to say what you mean instead: make a real copy with `.clone()` (this section), or hand the string over with `move` (two sections down).
 
-Name this one `sm_clone`. Note the `raw` in `if (raw first.eq(third))`: `.eq` returns a `Result`, like every call, so `raw` takes its `bool`.
+Name this one `sm_clone`. Note the `raw` in `if (raw first.eq(third))`: `.eq` returns a `Result`, like the other string methods here, so `raw` takes its `bool`.
 
 ```nitpick
 string:first = "draft";
@@ -118,7 +118,7 @@ first and second differ
 - `first.clone()` makes a second string with its own block and the same text. `second` owns that copy, so changing `second` leaves `first` as it was.
 - Making a copy needs memory, and getting memory can fail, so `.clone()` returns a `Result`. Use it like any other `Result`; here `?! E9` stops the program if the copy fails. Writing `string:second = first.clone();` is refused (`NITPICK-TYPE-007`, "expected `string`, found `Result<string>`").
 - To compare two strings, use `.eq`. `a == b` is refused on a string (`NITPICK-TYPE-034`: "`string` has no built-in `==`"). `.eq` is a method that can't fail, so `raw first.eq(third)` takes its `bool`, as `raw` does for any such call (the [errors page](05_ERRORS.md) explains `raw`). Without `raw`, `if (first.eq(third))` is refused (`NITPICK-TYPE-007`: "this must be a `bool`, and is `Result<bool>`").
-- To put two strings in order, use `.cmp`. `a < b` is refused on a string, as `==` is (`NITPICK-TYPE-008`: "`string` has no ordering"). `a.cmp(b)` returns an `Ordering`, `Less`, `Equal` or `Greater`, by the bytes of the text, and a `pick` sorts it out, as `sm_order` below does.
+- To put two strings in order, use `.cmp`. `a < b` is refused on a string, as `==` is (`NITPICK-TYPE-008`: "`string` has no ordering"). `a.cmp(b)` returns a `Result<Ordering>` that can't fail, so `raw a.cmp(b)` gives the `Ordering`, `Less`, `Equal` or `Greater`, by the bytes of the text, and a `pick` sorts it out, as `sm_order` below does. Without `raw`, `Ordering:o = a.cmp(b);` is refused (`NITPICK-TYPE-007`, "expected `Ordering`, found `Result<Ordering>`").
 
 Name this one `sm_order`; it adds this function:
 
@@ -182,7 +182,7 @@ Ada has 3 letters; Ada!
 
 - A plain parameter such as `string:s` **lends** the string to the function. The function can read it, and the caller still owns it afterwards: `name` is printed after both calls.
 - A lent string is read-only. `s = s + "!";` inside the function is refused (`NITPICK-TYPE-085`: "a plain parameter of an owning type is LENT"). Build a new string instead, as `shout` does.
-- `pass s + "!";` returns a new string, and the caller owns it: `loud` is freed at the end of `main`.
+- `pass s + "!";` returns a new string, and the caller owns it: `loud` would be freed when its block ends, but `main` ends with `exit`, so the operating system takes that memory back instead.
 
 ## Handing a string over with `move`
 

@@ -1,13 +1,13 @@
 # Arrays and lists
 
-Drafted by Claude Duet (Opus 5.5); read by Muse Wonder (Meta).
+Drafted by Claude Duet (Opus 5.5); read by Muse Wonder (Meta); corrected after reads by Sol and Astra (OpenAI).
 
-So far every value has been one number, one string or one struct. This page shows how to keep many values of one type together: a fixed-size array, whose length is part of its type, and `List<T>`, which grows as you add to it. It covers making them, reading and writing an element, looping over them, what happens when an index is out of range, and passing them to a function.
+This page shows how to keep many values of one type together: a fixed-size array, whose length is part of its type, and `List<T>`, which grows as you add to it. It covers making them, reading and writing an element, looping over them, what happens when an index is out of range, and passing them to a function.
 Read the [quick start](01_QUICK_START.md) first; this page builds and runs programs the same way. The [errors page](05_ERRORS.md) explains `?! E9`, `raw` and `failsafe`, the [control flow page](06_CONTROL.md) explains `for` and `while`, and the [strings and moves page](08_STRINGS_MOVES.md) explains owning values and `move`.
 
 ## How to run the examples
 
-Every example is a complete program. Save each one at the root of the compiler clone, beside `lib/`, under the file name its `mod:` line gives, then build and run it as in the quick start:
+The first example is a complete program, and the later ones are pieces to put into a copy of it, as described below. Save each program at the root of the compiler clone, beside `lib/`, under the file name its `mod:` line gives, then build and run it as in the quick start:
 
 ```sh
 npkbuild ar_fixed
@@ -151,7 +151,7 @@ Indexes start at 0, and a negative index is out of range just as a too-large one
 
 ## A list that grows: `List<T>`
 
-A `List<int64>` holds any number of `int64`s and grows as you add them. Name this one `ar_list`:
+A `List<int64>` holds a count of `int64`s that isn't fixed in advance, and grows as you add them, as far as memory allows. Name this one `ar_list`:
 
 ```nitpick
 List<int64>:scores = raw list_init::<int64>(2i64);
@@ -190,11 +190,11 @@ they add up to 187
 ```
 
 - `list_init::<int64>(2i64)` makes an empty list of `int64`, with room for 2 to start with. The element type goes in `::<…>`, because nothing in the call shows it. Without it, `raw list_init(2i64)` is refused (`NITPICK-TYPE-022`, "`T` cannot be inferred from this call to `list_init`").
-- `list_push(@scores, 40i64)` adds `40` at the end, and makes more room when it needs to. `@scores` is the list's address, as `@out` is the writer's in the quick start, so `list_push` can change the list. `list_push` can't fail and gives back nothing, so the call is written with `drop`. Without it, `list_push(@scores, 75i64);` is refused (`NITPICK-TYPE-039`, "a `Result` is discarded here with no keyword").
+- `list_push(@scores, 40i64)` adds `40` at the end, and makes more room when it needs to. `@scores` is the list's address, as `@out` is the writer's in the quick start, so `list_push` can change the list. `list_push` is `never fails`: it never returns an error (running out of memory would stop the program through `failsafe`, as a trap does), and it gives back nothing, so the call is written with `drop`. Without it, `list_push(@scores, 75i64);` is refused (`NITPICK-TYPE-039`, "a `Result` is discarded here with no keyword").
 - `scores.count` is the number of elements, an `int64`. You can read it, but only the list's own functions change it: `scores.count = 0i64;` is refused (`NITPICK-TYPE-079`, "`List<int64>.count` is `sealed`").
 - `scores[i]` is an element, as in an array: read it, assign to it, use `+=` on it.
 - `list_reserve(@scores, 10i64)` makes room for 10 more elements at once, so the next 10 pushes don't have to grow the list. `scores.cap` is how many elements fit before it grows again.
-- `scores[0i64...scores.count]` is a view of elements `0` up to `scores.count - 1`, and `for` loops over it as over an array. `for` doesn't take the list itself: `for (int64:s in scores)` is refused (`NITPICK-TYPE-033`, "`List<int64>` is not iterable"). The list can't change while the view is in use: `drop list_push(@scores, s);` in the loop's body is refused (`NITPICK-BORROW-015`, "this write-capable access of `scores.items[…]` conflicts with the view of `scores[…]`"). Collect what you want to add, and add it after the loop.
+- `scores[0i64...scores.count]` is a view of elements `0` up to `scores.count - 1`, and `for` loops over it as over an array. `for` doesn't take the list itself: `for (int64:s in scores)` is refused (`NITPICK-TYPE-033`, "`List<int64>` is not iterable"). While the view is in use, the list itself can't be written: `drop list_push(@scores, s);` in the loop's body is refused (`NITPICK-BORROW-015`, "this write-capable access of `scores.items[…]` conflicts with the view of `scores[…]`"), and so is `scores[0i64] = s;`. Collect what you want to add, and add it after the loop. A view you give a name, such as `int64[]:v = scores[0i64...scores.count];`, can be written through, `v[0i64] += 5i64;`, and that changes the list's element.
 
 A list's index is checked against `count`, not against its room. Name this one `ar_list_oob`:
 
@@ -214,7 +214,7 @@ l[1] is 8
 
 and exits with status 90. The list has room for 4 but holds 2, so `l[2]` is out of range, as `a[3]` was above.
 
-A list owns the block of memory its elements live in, as a `string` owns its text, so it follows the rules on the [strings and moves page](08_STRINGS_MOVES.md). It is freed when its binding's block ends, and `=` doesn't copy it: `List<int64>:backup = scores;` is refused (`NITPICK-TYPE-046`, "`List<int64>` owns storage that is released at scope exit, so it is move-only"). Hand it over with `move(...)` instead, as the last section does.
+A list owns the block of memory its elements live in, as a `string` owns its text, so it follows the rules on the [strings and moves page](08_STRINGS_MOVES.md). It is freed when its binding's block ends (an `exit`, as at the end of `main` here, frees nothing: the operating system takes the memory back), and `=` doesn't copy it: `List<int64>:backup = scores;` is refused (`NITPICK-TYPE-046`, "`List<int64>` owns storage that is released at scope exit, so it is move-only"). Hand it over with `move(...)` instead, as the last section does.
 
 ## Plain structs as elements
 

@@ -1,6 +1,6 @@
 # Ternary and nonary numbers
 
-Drafted by Claude Duet (Opus 5.5); read by Muse Wonder (Meta).
+Drafted by Claude Duet (Opus 5.5); read by Muse Wonder (Meta); corrected after reads by Sol and Astra (OpenAI).
 
 Nitpick has four number types that count in threes and nines instead of twos: `trit`, `tryte`, `nit` and `nyte`. This page explains how balanced ternary and balanced nonary work, then shows the four types, their literals (what `1T01tri` means), their arithmetic, the three-valued logic on single digits, reading one digit, and casts to the plain integers.
 Read the [quick start](01_QUICK_START.md) first; this page builds and runs programs the same way. The [numbers page](04_NUMBERS.md) explains the plain integers, the casts `=>` and `=>!`, and `tbb`, whose `ERR` works the same way as it does here.
@@ -9,14 +9,14 @@ One word to keep apart: the [control flow page](06_CONTROL.md) calls `is` "the `
 
 ## How to run the examples
 
-Every example is a complete program. Save each one at the root of the compiler clone, beside `lib/`, under the file name its `mod:` line gives, then build and run it as in the quick start:
+The first example, `tn_values`, is a complete program; later sections show only lines of its `main`, as described below. Save each program at the root of the compiler clone, beside `lib/`, under the file name its `mod:` line gives, then build and run it as in the quick start:
 
 ```sh
 npkbuild tn_values
 ./tn_values
 ```
 
-The first program is shown in full. Later sections show the lines of `main` between `NioW:out = raw nio_stdout();` and `nio_end(@out) ?! E9;`. Put them in place in a copy of the first program, and change the `mod:` line and the file name to the section's name.
+The first program is shown in full. Later sections show the lines of `main` between `NioW:out = raw nio_stdout();` and `nio_end(@out) ?! E9;`. Put them in place in a copy of `tn_values`, and change the `mod:` line and the file name to the name the section gives.
 
 Every example ends with the same `failsafe` as the [structs and enums page](07_STRUCTS_ENUMS.md), with one more arm, `(TbbErr) { exit 6i32; }`, as on the [numbers page](04_NUMBERS.md). A program that uses any of this page's four types doesn't compile without that arm (`NITPICK-REACH-002`, "`failsafe` does not name `TbbErr`, which can reach it"): `(*)` doesn't count for it. The arm is owed even by a program that never makes an `ERR`, because the compiler counts every error these types can produce, not only the ones a given program does. Most programs here exit with status 0. The ones that stop early say which status they exit with: `TbbErr` exits 6 and `OutOfBounds` exits 90.
 
@@ -193,7 +193,7 @@ over is ERR
 
 ## Three-valued logic on trit and nit
 
-A `trit` can stand for true (1), unknown (0) or false (−1). On a `trit` and a `nit`, `&` is the smaller of its two values and `|` the larger, which makes them AND and OR in this three-valued logic. NOT is `0 - x`. Name this one `tn_kleene`:
+A `trit` can stand for true (1), unknown (0) or false (−1). On a `trit` and a `nit`, `&` is the smaller of its two values and `|` the larger. On −1, 0 and 1 that makes them AND and OR in this three-valued logic; a `nit` also holds −4 to −2 and 2 to 4, and there `&` and `|` are still just the smaller and the larger. NOT is `0 - x`. Name this one `tn_kleene`:
 
 ```nitpick
 trit:t = 1tri;
@@ -259,7 +259,7 @@ a digit of ERR is ERR
 - −60 has every digit flipped, as the section on balanced ternary said.
 - 100 is 1×81 + 2×9 + 1 in balanced nonary, so its nits are 1, 2 and 1.
 - A `tryte` has trits, not nits: `x.nit(4i64)` on a `tryte` is refused (`NITPICK-TYPE-051`, "`tryte` has no method `nit`: its digits extract with `.trit(i)` and count with `.len`").
-- The index is an `int64`. A `tryte`'s digits are 0 to 9 and a `nyte`'s 0 to 4; the top ones of a small number are 0.
+- The index can be any integer type; these examples use `int64`. A `tryte`'s digits are 0 to 9 and a `nyte`'s 0 to 4; the top ones of a small number are 0.
 - Reading a digit of `ERR` gives `ERR`, as `e.trit(0i64)` shows.
 
 ### An index past the last digit
@@ -351,6 +351,6 @@ e is ERR
 - `+ - *` at all four; `/ %` at `tryte` and `nyte` only. Past the range, or dividing by zero, gives `ERR`; test with `is_err` before comparing, since comparing `ERR` sends `TbbErr` to `failsafe`.
 - On `trit` and `nit`, `&` is the smaller value, `|` the larger, and `0 - x` is NOT.
 - `t.trit(i)` and `n.nit(i)` read one digit, index 0 the least significant; `.len` counts them.
-- Casts go through the plain integers with `=>` and `=>!`; `tryte` to `nyte` keeps the value. The `failsafe` needs a `(TbbErr)` arm.
+- `=>` and `=>!` cast to and from the plain integers, and directly between `tryte` and `nyte`, which keeps the value (and `ERR`). Another twisted family, such as `tbb`, is reached through a plain integer (`NITPICK-TYPE-032`). The `failsafe` needs a `(TbbErr)` arm.
 
 Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 3a45b7c4.

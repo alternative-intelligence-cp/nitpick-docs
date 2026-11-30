@@ -1,13 +1,13 @@
 # Generics and traits
 
-Drafted by Claude Duet (Opus 5.5); read by Muse Wonder (Meta).
+Drafted by Claude Duet (Opus 5.5); read by Muse Wonder (Meta); corrected after reads by Sol and Astra (OpenAI).
 
-So far every function has taken parameters of one named type, and every struct has held fields of one named type. This page shows how to write one function for several types, and one struct that can hold several types, with a type parameter `T`. It then shows how to say what a type can do, with a trait, and how a generic function asks for that, with a bound.
+So far each parameter of a function you wrote, and each field of a struct, has had its type fixed where it was declared. This page shows how to let the caller choose the type instead, and so write one function for several types, and one struct that can hold several types, with a type parameter `T`. It then shows how to say what a type can do, with a trait, and how a generic function asks for that, with a bound.
 Read the [quick start](01_QUICK_START.md) first; this page builds and runs programs the same way. The [numbers page](04_NUMBERS.md) explains the number types and their suffixes, the [errors page](05_ERRORS.md) explains `?! E9`, `raw`, `never fails` and `failsafe`, the [structs and enums page](07_STRUCTS_ENUMS.md) explains structs, and the [arrays and lists page](09_ARRAYS_LISTS.md) first used the `::<int64>` in `list_init::<int64>(4i64)`, which this page explains.
 
 ## How to run the examples
 
-Every example is a complete program. Save each one at the root of the compiler clone, beside `lib/`, under the file name its `mod:` line gives, then build and run it as in the quick start:
+The first example is a complete program, and the later ones are pieces to put into a copy of it, as described below. Save each program at the root of the compiler clone, beside `lib/`, under the file name its `mod:` line gives, then build and run it as in the quick start:
 
 ```sh
 npkbuild gt_choose
@@ -77,7 +77,7 @@ with ::<int64> it gave 20
 
 - `func:choose<T: Copy>` declares a **type parameter** `T`, in angle brackets after the function's name. Inside `choose`, `T` stands for whatever type the caller uses; the parameters `a` and `b` and the result are all `T`.
 - The compiler makes one copy of `choose` for each type it is called with: here `int32`, `int64` and `flt64`. The body itself is checked only once, against its bounds, as the section on bounds below explains.
-- `: Copy` is a **bound**, which the section on bounds below explains. This one says that a `T` can be copied, so `pass a;` hands out a copy of `a`. Every number type has it. Without it, `func:choose<T>` is refused (`NITPICK-TYPE-047`, "this parameter was lent, not given"), because `a` and `b` are lent to `choose`, not given, so `pass a;` would hand out something `choose` doesn't own (the [strings and moves page](08_STRINGS_MOVES.md) has the lent and given rules). The body is refused as written, whatever types it is called with. With `T: Copy`, `pass a;` hands out a copy instead.
+- `: Copy` is a **bound**, which the section on bounds below explains. This one says that a `T` can be copied, so `pass a;` hands out a copy of `a`. Every number type has it. A struct doesn't, even one of plain numbers that `=` copies, like the `Point` on the [arrays and lists page](09_ARRAYS_LISTS.md): `choose` with two of them is refused (`NITPICK-TYPE-017`, "`Point` does not implement `Copy`"). Without it, `func:choose<T>` is refused (`NITPICK-TYPE-047`, "this parameter was lent, not given"), because `a` and `b` are lent to `choose`, not given, so `pass a;` would hand out something `choose` doesn't own (the [strings and moves page](08_STRINGS_MOVES.md) has the lent and given rules). The body is refused as written, whatever types it is called with. With `T: Copy`, `pass a;` hands out a copy instead.
 - Usually the compiler works `T` out from the arguments, and you write nothing: `choose(true, 3i32, 9i32)` is `choose` at `int32`. Both values must be the same `T`, so `choose(true, 3i32, 9i64)` is refused (`NITPICK-TYPE-007`, "expected `int32`, found `int64`").
 - When the arguments don't settle `T`, write it yourself with the **turbofish**, `::<…>` after the function's name: `choose::<int64>(false, 10, 20)`. The literals `10` and `20` have no suffix, so they take `T`'s type, `int64`. Without the turbofish, `choose(false, 10, 20)` is refused (`NITPICK-TYPE-022`, "`T` cannot be inferred from this call to `choose`; write it with the turbofish").
 - This is why the [arrays and lists page](09_ARRAYS_LISTS.md) writes `list_init::<int64>(4i64)`: the only argument is the room to make, so nothing in the call says what the list holds.
@@ -166,15 +166,15 @@ Shape.area(r) is the same call: 15
 
 - `trait:Shape` declares two methods, `area` and `sides`, with their signatures and no bodies. In a trait, `Self` stands for the type that implements it, and `self` is the value the method is called on.
 - `impl:Rect:Shape` says that `Rect` implements `Shape`: the type comes first, then the trait. It gives each method a body, with `Rect` in place of `Self`.
-- `r.area()` calls `Rect`'s `area` with `r` as `self`. `Shape.area(r)` is the same call with the trait named; you need that form only when two traits a type implements have a method of the same name.
+- `r.area()` calls `Rect`'s `area` with `r` as `self`. `Shape.area(r)` is the same call with the trait named, and it always reaches the trait's method. You need that form when two traits a type implements have a method of the same name, and when the type also has a method of that name of its own, outside any trait: then `r.area()` calls the type's own method, and only `Shape.area(r)` calls the trait's.
 - The trait declares both methods `never fails`, so the impl's methods are `never fails` too, and callers use `raw`.
 
-The impl has to match the trait exactly:
+The impl has to match the trait:
 
-- An impl that leaves a method out is refused (`NITPICK-TYPE-014`, "`Shape` requires method `sides`, and this impl does not supply it"). The calls to the missing method are refused as well (`NITPICK-TYPE-019`).
+- An impl that leaves out a method the trait gives no body is refused (`NITPICK-TYPE-014`, "`Shape` requires method `sides`, and this impl does not supply it"). The calls to the missing method are refused as well (`NITPICK-TYPE-019`).
 - A method with a different signature from the trait's is refused (`NITPICK-TYPE-014`, "`area` does not have the signature `Shape` declares for it"); here, `area` written as `int32(Rect:self)` where the trait says `int64(Self:self)`.
-- An impl method that leaves out the trait's `never fails` is refused (`NITPICK-TYPE-041`, "`sides` drops the `never fails` its trait declares").
-- A type implements a trait at most once. A second `impl:Rect:Shape` is refused (`NITPICK-TYPE-013`, "`Shape` is already implemented for `Rect` …; a trait has at most one implementation per type"). The compiler also reports each call to `area` and `sides` as ambiguous (`NITPICK-TYPE-020`), naming `Shape` twice; the first error is the one to fix.
+- An impl method that leaves out the trait's `never fails` is refused (`NITPICK-TYPE-041`, "`sides` drops the `never fails` its trait declares"). The other way round is fine: an impl method may add `never fails` where the trait's has none. And a trait method that has a body in the trait is a default, which an impl may leave out and inherit.
+- A type implements a trait at most once. A second `impl:Rect:Shape` is refused (`NITPICK-TYPE-013`, "`Shape` is already implemented for `Rect` …; a trait has at most one implementation per type"). The compiler also reports the calls `r.area()` and `r.sides()` as ambiguous (`NITPICK-TYPE-020`), naming `Shape` twice, though not `Shape.area(r)`; the first error is the one to fix.
 
 ## Asking for a trait: bounds
 
@@ -244,7 +244,7 @@ three of each have 24 edges
 - Passing a type that doesn't implement `Shape` is refused at the call (`NITPICK-TYPE-017`, "`Circle` does not implement `Shape`, which `is_large`'s parameter `T` requires").
 - A generic body may use only what its bounds give. If `Rect` also implements a second trait with a method `code`, `s.code()` inside `is_large` is still refused (`NITPICK-TYPE-019`, "`T` has no method `code`; its bounds are `Shape`"), because `is_large` must work for every `Shape`, not just `Rect`. For the same reason a field is out of reach: `s.w` is refused (`NITPICK-TYPE-019`, "`T` has no member `w`").
 - The compiler checks a generic body once, against its bounds, and not again for each type it is called with. A mistake in it is reported where you wrote it, not at some later call.
-- No bound gives an operator. In a generic body, `a > b` on two `T` values is refused (`NITPICK-TYPE-008`, "`T` has no ordering: only integers, floats and characters have one"), even with the prelude's `Ord` as a bound. That's why `choose` takes a `bool` to pick with. To compare two `T` values, call a method that the bound declares.
+- No bound gives an operator. In a generic body, `a > b` on two `T` values is refused (`NITPICK-TYPE-008`, "`T` has no ordering: only integers, floats and characters have one"), even with the prelude's `Ord` as a bound. That's why `choose` takes a `bool` to pick with. To compare two `T` values, call a method that the bound declares. For `Ord` that's `a.cmp(b)`, which isn't `never fails`, so `raw a.cmp(b)` is refused (`NITPICK-TYPE-042`). Write `pass relay a.cmp(b);` in a function that can fail, handle its `Result` in the caller, and add a `(TbbErr)` arm to `failsafe`: the compiler asks for it (`NITPICK-REACH-002`) even when only plain integers are compared.
 
 ## In short
 
@@ -252,6 +252,6 @@ three of each have 24 edges
 - The compiler usually works `T` out from the arguments. When it can't, write it with the turbofish: `choose::<int64>(…)`, `list_init::<int64>(…)`. In a type, write plain brackets: `Pair<int32>`.
 - A `T` can be copied only under the bound `T: Copy`, which every number type has.
 - `trait:Name = { … };` lists methods with `Self`; `impl:Type:Trait = { … };` gives them bodies for one type, with exactly the trait's signatures, once per type.
-- `T: Trait` on a generic function lets its body call the trait's methods, and nothing else, and refuses a type without the impl at the call.
+- `T: Trait` on a generic function lets its body call the trait's methods, and those of the traits `Trait` itself requires, and nothing else, and refuses a type without the impl at the call.
 
 Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 3a45b7c4.

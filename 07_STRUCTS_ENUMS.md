@@ -1,13 +1,13 @@
 # Structs and enums
 
-Drafted by a Claude Code seat (Opus 5.5) and Claude Duet (Opus 5.5), merged by Claude Duet; read by Muse Wonder (Meta).
+Drafted by a Claude Code seat (Opus 5.5) and Claude Duet (Opus 5.5), merged by Claude Duet; read by Muse Wonder (Meta); corrected after reads by Sol and Astra (OpenAI).
 
-So far every value has been a number, a `bool` or a string. This page shows how to make types of your own: a **struct**, which groups several named values into one, and an **enum**, which is one of a fixed list of choices, where each choice can carry data of its own.
+So far every type has been one that Nitpick gives you. This page shows how to make types of your own: a **struct**, which groups several named values into one, and an **enum**, which is one of a fixed list of choices, where each choice can carry data of its own.
 Read the [quick start](01_QUICK_START.md) first; this page builds and runs programs the same way. The [errors page](05_ERRORS.md) explains `?! E9` and `failsafe`, and the [control flow page](06_CONTROL.md) explains `pick`, which this page uses with enums.
 
 ## How to run the examples
 
-Every example is a complete program. Save each one at the root of the compiler clone, beside `lib/`, under the file name its `mod:` line gives, then build and run it as in the quick start:
+The first example is a complete program, and the later ones are pieces to put into a copy of it, as described below. Save each program at the root of the compiler clone, beside `lib/`, under the file name its `mod:` line gives, then build and run it as in the quick start:
 
 ```sh
 npkbuild se_point
@@ -145,7 +145,7 @@ its area is 12
 
 ## A struct that never changes: `fixed`
 
-`fixed` works on a struct binding just as it does on a number: the value is written once, where it is declared, and never again. Name this one `se_fixed`; it declares the same `Point` as `se_point`:
+`fixed` works on a struct binding just as it does on a number: the value is written once and never again. The one write is usually where it is declared, as here; a local can also be declared without a value, `fixed Point:p;`, and get its whole value from one later assignment. Name this one `se_fixed`; it declares the same `Point` as `se_point`:
 
 ```nitpick
 fixed Point:origin = Point{ x: 0i32, y: 0i32 };
@@ -292,10 +292,10 @@ together: 46 cents
 ```
 
 - `enum:Dir = { North; East; South; West; };` declares the type `Dir` with four **variants**. You name one with the type in front: `Dir.North`.
-- `==` compares two values of the same enum.
+- `==` compares two values of the same enum when its variants carry no data. An enum whose variants carry data, like the next section's `Shape`, has no built-in `==` (`NITPICK-TYPE-034`); the compiler's message points to `Eq` and `a.eq(b)` instead.
 - `pick` is how you act on an enum. `turn_right` and `name` use `pick` as a value: each arm hands its result out with `give`, as on the control flow page.
 - Behind each variant is a whole number, its **tag**, and `=>! int32` reads it as a number. `Dir` gives no numbers, so its tags are the positions, 0, 1, 2 and 3. `Coin` gives its own instead: `Penny = 1i32;`, and the loop adds them up.
-- An enum gives every variant a value or none of them. A mix such as `{ Ok = 200i32; NotFound; }` is refused (`NITPICK-TYPE-093`), because a reader could easily guess the wrong number for `NotFound`. The same code refuses a value that is not a plain number written out, such as `-3i32`, and two variants with the same value.
+- An enum gives every variant a value or none of them. A mix such as `{ Ok = 200i32; NotFound; }` is refused (`NITPICK-TYPE-093`), because a reader could easily guess the wrong number for `NotFound`. The same code refuses a value that is not a plain number written out, such as `-3i32`, a value too big for the tag's type, `int32`, and two variants with the same value.
 - There is a way back too: for an `int32:n` holding a stored tag, `n =>! Coin` gives the `Coin` with that tag (the compiler takes your word that `n` is one of them), but an enum whose variants carry data, like the next section's `Shape`, refuses it (`NITPICK-TYPE-032`).
 
 ## Enums that carry data
@@ -373,7 +373,7 @@ Structs and enums can also take type parameters, such as an enum that holds a va
 - `struct:Name = { type:field; … };` declares a struct; `Name{ field: value, … }` makes one, and must give every field.
 - `s.field` reads and writes a field. A struct of plain data is copied by `=` and when passed to a function.
 - A `fixed` struct binding can't be changed at all, whole or field by field.
-- `limit<Rules>` on a field checks every write to it, in every build, and stops the program with `LimitViolated` if the rule breaks. The rule must allow `0`.
+- `limit<Rules>` on a field checks every write to it, in every build, and stops the program with `LimitViolated` if the rule breaks. The rule must allow the field's empty value: `0` for a number, `false` for a `bool` (`NITPICK-TYPE-077`).
 - `enum:Name = { A; B; };` lists the variants; each has a whole-number tag, its position or one you give to every variant.
 - A variant can carry data, `V(type, …)`, and `pick` with `(Name.V(a, …))` is how you read it.
 - A `pick` over an enum must cover every variant, so adding a variant shows you every place that needs it. `(*)` gives that up for the variants it takes.

@@ -64,7 +64,7 @@ npkbuild hello
 
 For each section from here through Structs, replace the entire body of `main` in `hello.npk` with that section's main-body fragment followed by `exit 0i32;`.
 Keep the `mod:hello;` line, earlier module-scope declarations and `failsafe` arms. Add declarations at module scope where directed. After each section, save `hello.npk`, build it with `npkbuild hello`, and run `./hello`; these sections exit with status 0 and print nothing.
-The compiler lists every error that can reach `failsafe` and asks for missing arms by name.
+The compiler works out which errors can reach `failsafe` from the code alone: every error that a `fail` or `?!` names counts, whether or not a run could reach `failsafe` with it. It asks for missing arms by name.
 Before this fragment, add `(IntOverflow) { exit 93i32; },` before the `(E9)` arm in `failsafe`:
 
 ```nitpick
@@ -101,10 +101,10 @@ if (n != 42i32) { exit 3i32; }
 drop note();
 ```
 
-Even a `never fails` call returns `Result<int32>`; `raw` unwraps it to `int32`.
+`answer(0i32)` returns a `Result<int32>` even though `answer` is `never fails`; `raw` unwraps it to `int32`. `raw` is allowed only on a call to a `never fails` function; on a call that can fail it is refused with `NITPICK-TYPE-042`.
 The unused parameter `unused` compiles without `_~`. Prefixing a parameter with `_~`, as in `_~argv`, forbids reading it in the function body.
 `drop` discards the `NIL` result of the `never fails` call `note()`.
-Using `drop` on a fallible call is refused with `NITPICK-TYPE-042`.
+`drop` needs a `never fails` call whose result is `NIL`: on a fallible call, or on one with a value such as `answer(0i32)`, it is refused with `NITPICK-TYPE-042`.
 An ordinary function containing `exit` is refused with `NITPICK-TYPE-010`; use `pass` for success or `fail` for an error.
 
 ## Errors and failsafe
@@ -220,4 +220,4 @@ For further reading, see the reference files in `meta/specs/` in the compiler cl
 
 Checked against compiler commits 64861f8, 226ebb99 and 3a45b7c4.
 Walked at 226ebb99 by Muse Wonder (Meta), every step and row in a complete program; re-run, and the rows changed on 2026-11-20 checked, by Nitpick management (Claude).
-Re-walked at 3a45b7c4 by Claude Duet (Opus 5.5) on 2026-11-24, with its fixes checked by Nitpick management (Claude) on 2026-11-29.
+Re-walked at 3a45b7c4 by Claude Duet (Opus 5.5) on 2026-11-24, with its fixes checked by Nitpick management (Claude) on 2026-11-29; corrected after a read by Sol (OpenAI).

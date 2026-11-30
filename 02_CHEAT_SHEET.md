@@ -12,12 +12,12 @@ For `./lib/...` imports, save the source beside `lib/` at the compiler clone roo
 | `int32:n = 3i32; n = 4i32;` | Type, name, initial value; then assignment. |
 | `fixed int64:n = argv.len;` | A write-once binding; its initial value may be computed at runtime. |
 | `func:f = int32() never fails { pass 7i32; };` | A function returning a successful Result<int32>; never fails declares that it does not return an error. |
-| `f()` | Call a function with no arguments, inside an expression. As a statement, an unused result needs a keyword: `drop g();` for a `never fails` call returning `NIL`, `discard(raw f());` for a value, and `relay`, `?|` or `?!` for a fallible call. |
+| `f()` | Call a function with no arguments, inside an expression. As a statement, an unused result needs a keyword: `drop g();` for a `never fails` call returning `NIL`, `discard(raw f());` for a value, `note() ?\| NIL;` (or `relay` or `?!`) for a fallible call returning `NIL`, and `discard(find(false) ?\| 12i32);` for a fallible call's value. A fallible call that returns a value can't stand alone behind `relay`, `?\|` or `?!` (`NITPICK-TYPE-039`). |
 | `..*int32[]:xs; sum(1i32, 2i32)` | A variadic parameter collects arguments into a slice. |
 | `sum(..^xs)` | Spread a slice into variadic arguments. |
 | `7i32 => int64; 257i32 =>! uint8` | A widening cast and a truncating cast. |
 | `int32:_~arg` | A discarded parameter; reading it in the body is a compile error. |
-| `async func:later = int32() { pass 7i32; }; await later()` | Declare an async function; await its Result. |
+| `async func:later = int32() { pass 7i32; }; await later() ?\| 12i32` | Declare an async function; await its Result and handle it. `await` works only inside another `async func`, such as `async func:main`; elsewhere it's refused (`NITPICK-TYPE-043`). |
 | `a[0i64...2i64]` | Slice containing the first two array elements. |
 | `a[0i64]` | Index the first array element. |
 
@@ -25,7 +25,7 @@ For `./lib/...` imports, save the source beside `lib/` at the compiler clone roo
 
 | Example | Meaning |
 |---|---|
-| `7i32 + 2i32; 7i32 - 2i32; 7i32 * 2i32` | Addition, subtraction and multiplication. Integer overflow reaches failsafe as IntOverflow. |
+| `7i32 + 2i32; 7i32 - 2i32; 7i32 * 2i32` | Addition, subtraction and multiplication. Integer overflow at run time reaches failsafe as IntOverflow; an overflow the compiler can work out, such as `255u8 + 1u8`, is refused (`NITPICK-TYPE-076`). |
 | `7i32 / 2i32; 7i32 % 2i32` | Integer quotient 3; remainder 1. May need DivByZero and DivOverflow arms. |
 | `255u8 +% 1u8; 0u8 -% 1u8; 16u8 *% 16u8` | Wrapping addition, subtraction and multiplication. |
 | `-3i32; !false; ~0u8` | Negation, logical NOT, bitwise NOT. |
@@ -74,23 +74,23 @@ Parentheses make grouping explicit.
 | `for (int32:i in 1i32..3i32)` | Inclusive range: 1, 2, 3. |
 | `for (int32:i in 0i32...3i32)` | Half-open range: 0, 1, 2. |
 | `for (int32:v in a)` | Walk an array, a slice or an `Iterator` value. `v` is a copy of each element. |
-| `while (x < 3i32) decreases 3i32 - x { x += 1i32; }` | Loop while the condition holds. Every `while` says why it ends: `decreases E`, a whole number that gets smaller on every trip and never goes below zero (checked on every trip; your failsafe may need a DecreasesViolated arm), or `unbounded`. With neither, or with both, it's refused (`NITPICK-TYPE-072`). |
+| `while (x < 3i32) decreases 3i32 - x { x += 1i32; }` | Loop while the condition holds. Every `while` says why it ends: `decreases E`, a plain integer (`intN` or `uintN`, not `tbb`) that gets smaller on every trip and never goes below zero (checked on every trip; your failsafe may need a DecreasesViolated arm), or `unbounded`. With neither, or with both, it's refused (`NITPICK-TYPE-072`). |
 | `while (true) unbounded { ... }` | A loop that may never end, such as an event loop or reading to the end of input. Give the reason in a comment on the line above, and leave the loop with `break`. |
-| `when (k > 0i32) decreases k { ... } then { ... } end { ... }` | A `while` that knows whether its body ran. `then` runs if the body ran at least once, even when it left by `break`; `end` runs only if the body never ran. Both clauses are optional. |
+| `when (k > 0i32) decreases k { ... } then { ... } end { ... }` | A `while` that knows whether its body ran. `then` runs if the body ran at least once, even when it left by `break`; `end` runs only if the body never ran. A `pass` or `exit` in the body skips both. Both clauses are optional. Give a binding its value before the loop if you read it after; one first assigned in the clauses is refused (`NITPICK-ASSIGN-001`). |
 | `till(4i32, 1i32) { s += $; }` | Count up from 0 to just below the limit, by the step: `$` is 0, 1, 2, 3. `$` is always an `int64`. |
 | `loop(0i32, 10i32, 3i32) { ... }` | Count from the start toward the limit, which is left out: 0, 3, 6, 9. |
 | `loop(3i32, 0i32, 1i32) { ... }` | The bounds give the direction: 3, 2, 1. The step is always positive: a zero or negative literal step is refused (`NITPICK-TYPE-068`), and a computed one is checked at run time (BadStep). |
-| `break;` `continue;` | Leave the innermost loop, or skip to its next trip. With no loop open, or a label no open loop has, it's refused (`NITPICK-TYPE-109`). A bare `break` in a `pick` arm is refused (`NITPICK-TYPE-110`); use a label. |
+| `break;` `continue;` | Leave the innermost loop, or skip to its next trip. With no loop open, or a label no open loop has, it's refused (`NITPICK-TYPE-109`). A bare `break` directly in a `pick` arm is refused (`NITPICK-TYPE-110`); to leave a loop around the `pick`, use a label. A loop written inside the arm can be left with a bare `break`. |
 | `outer: for (...) { for (...) { ... continue outer; ... } }` | Name a loop to continue or leave it from inside another loop: `continue outer;` or `break outer;`. |
 | `pick (n) { (6i32) { ... }, (*) { ... } }` | Match 6, otherwise the wildcard. |
-| `defer { x = 7i32; }` | Run a deferred block when its enclosing scope exits. |
+| `defer { x = 7i32; }` | Run a deferred block when its enclosing block ends, or at `exit`. A trap goes straight to failsafe and doesn't run it. |
 
 ## Results and optionals
 
 | Example | Meaning |
 |---|---|
-| `Result<int32>:r = find(true); r.is_error; r.value` | Test for an error before reading the value. |
-| `fail MissingItem; r.err` | Fail with a named error; r.err reads the error of a failed Result. |
+| `Result<int32>:r = find(true); if (r.is_error) { ... r.err ... } else { ... r.value ... }` | Test for an error, then read `.err` in the branch where it's true and `.value` in the other. A read the test doesn't guard is refused (`NITPICK-TAINT-001`). |
+| `fail MissingItem; r.err` | Fail with a named error; r.err reads the error of a failed Result, in the branch where r.is_error is true. |
 | `find(false) ?\| 12i32` | Fallback value 12. |
 | `relay find(present); _^ find(present)` | Yield the successful value, or return the same error to the caller. |
 | `raw answer(0i32); _! answer(0i32)` | Take the value from a never fails Result; long and short spellings. |
@@ -108,7 +108,7 @@ Parentheses make grouping explicit.
 |---|---|
 | `int8, int16, int32, int64, int128, int256, int512, int1024, int2048, int4096` | Signed integer types with explicit bit widths. |
 | `uint8, uint16, uint32, uint64, uint128, uint256, uint512, uint1024, uint2048, uint4096` | Unsigned integer types with explicit bit widths. |
-| `flt32, flt64, flt128` | Floating-point types; sizes 4, 8 and 16 bytes. |
+| `flt32, flt64, flt128` | Floating-point types; sizes 4, 8 and 16 bytes. `flt128` is for storage only: no literals, arithmetic or comparison (`NITPICK-TYPE-030`). |
 | `tfp32, tfp64, tfp128, tfp256` | Fixed-point numeric types. Operations may need a TbbErr arm. |
 | `dim256<Meters>:d = 2.0dim256<Meters>;` | A dimensioned value with a unit parameter. |
 | `frac8, frac16, frac32, frac64` | Fractional numeric types. |
@@ -118,7 +118,7 @@ Parentheses make grouping explicit.
 | `string:s = "hello"; s.len; cstring:c = "hello";` | A string with a length field, and a C-compatible string. |
 | `Duration:d = raw duration_ms(3i64); raw duration_secs(2i64)` | Construct durations from milliseconds or seconds; .ns is the duration in nanoseconds. |
 | `bool` | The type of true and false. |
-| `Result<T>` | A success value or an error; test .is_error before reading .value, and use .err for an error. |
+| `Result<T>` | A success value or an error; test .is_error in an `if`, then read .value where it's false and .err where it's true. |
 | `T?` | An optional value of T, or NIL. |
 | `int32[3]:a = [1i32, 2i32, 3i32];` | An array of three int32 values; a[1i64] is 2. |
 | `fd` | A file descriptor. |
@@ -223,4 +223,4 @@ For declarations and calls: `meta/specs/MODULE_REFERENCE.md`, `meta/specs/TRAITS
 
 Checked against compiler commits 64861f8, 226ebb99 and 3a45b7c4.
 Walked at 226ebb99 by Muse Wonder (Meta), every step and row in a complete program; re-run, and the rows changed on 2026-11-20 checked, by Nitpick management (Claude).
-Re-walked at 3a45b7c4 by Claude Duet (Opus 5.5) on 2026-11-24, with its fixes checked by Nitpick management (Claude) on 2026-11-29.
+Re-walked at 3a45b7c4 by Claude Duet (Opus 5.5) on 2026-11-24, with its fixes checked by Nitpick management (Claude) on 2026-11-29; corrected after reads by Sol and Astra (OpenAI).

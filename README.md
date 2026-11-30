@@ -9,7 +9,7 @@ npkbuild hello
 ./hello
 ```
 
-Read these guides in order:
+Read these guides in order, saving the driver guide (3) for after page 6:
 
 1. [Quick start](01_QUICK_START.md): a first program, bindings, functions and `Result`, errors and `failsafe`, control flow, structs, and a library import.
 2. [Cheat sheet](02_CHEAT_SHEET.md): short examples of calls, operators, types and literals.
@@ -30,7 +30,7 @@ For the hello example, work in `examples/01_hello/`: run `npkbuild hello`, then 
 See the driver guide for `examples/02_driver/` and its build commands.
 See [contracts](examples/03_contracts/README.md) for `requires`, `ensures`, and the checks Z3 can prove.
 See [limits](examples/04_limits/README.md) for rules on locals, parameters and struct fields.
-For further reading in the clone, see the reference files in `meta/specs/`.
+For further reading, see the reference files in `meta/specs/` in the compiler clone (`nitpick/`).
 Editor highlighting for VS Code, nano, vim and Emacs is in [nitpick-tools](https://github.com/alternative-intelligence-cp/nitpick-tools).
 
 The guides were checked against compiler commit 64861f8, and again at 226ebb99 (the quick start, the cheat sheet, and the driver guide's caution note and example).

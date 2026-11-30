@@ -1,8 +1,8 @@
 # Modules
 
-Drafted by Claude Duet (Opus 5.5); read by Muse Wonder (Meta).
+Drafted by Claude Duet (Opus 5.5); read by Muse Wonder (Meta); corrected after reads by Sol and Astra (OpenAI).
 
-Every program so far has been one file. This page shows how to split a program into files and use code written in another file: a module that exports functions, the ways to import from it, what stays private, how a module passes on what it imported, and how structs, `Rules` and errors cross from one file to another. It ends with two modules that import each other, and two that export the same name.
+Every program so far has been one file of your own, importing only the library's `nio.npk`. This page shows how to split a program into files you write and use code written in another file: a module that exports functions, the ways to import from it, what stays private, how a module passes on what it imported, and how structs, `Rules` and errors cross from one file to another. It ends with two modules that import each other, and two that export the same name.
 Read the [quick start](01_QUICK_START.md) first; this page builds and runs programs the same way. The [errors page](05_ERRORS.md) explains `?! E9`, `raw`, `relay`, `?|` and `failsafe`, and the [structs and enums page](07_STRUCTS_ENUMS.md) explains structs and `limit<…>`.
 
 ## How to run the examples
@@ -16,9 +16,9 @@ npkbuild md_two
 
 The compiler reads the root, follows each `use` to the file it names, and builds them all into one program. You never build a module on its own. A `use` path such as `"./shapes.npk"` is relative to the file that writes it, which is why every file here sits in the same folder.
 
-The first program is shown in full. Later sections show any new module in full, and for the root only its `use` lines and the lines of `main` between `NioW:out = raw nio_stdout();` and `nio_end(@out) ?! E9;`. Put them in place in a copy of the first root, and change the `mod:` line and the file name to the section's name. The modules stay as they are, and later sections import them again.
+The first program is shown in full. Later sections show any new module in full, and for the root only the `use` lines that change and the lines of `main` between `NioW:out = raw nio_stdout();` and `nio_end(@out) ?! E9;`. Put them in place in a copy of the first root: keep its `use "./lib/nio.npk".*;`, and put the section's `use` lines where it has `use "./shapes.npk".*;`, and change the `mod:` line and the file name to the section's name. The modules stay as they are, and later sections import them again.
 
-Every root ends with the same `failsafe` as the [structs and enums page](07_STRUCTS_ENUMS.md). When a program stops early, its exit status tells you why: `9` means that writing to the screen failed, and `8` means that a `limit<…>` rule was broken.
+Every root ends with the same `failsafe` as the [structs and enums page](07_STRUCTS_ENUMS.md), plus an arm that one section, `md_errors`, adds for an error of its own. When a program stops early, its exit status tells you why: `9` means that writing to the screen failed, and `8` means that a `limit<…>` rule was broken.
 
 ## A program in two files
 
@@ -85,14 +85,14 @@ a 3 by 4 rectangle has area 12
 and perimeter 14
 ```
 
-- Every file starts with its header, `mod:` and the file's own name. `shapes.npk` starts with `mod:shapes;`, and `md_two.npk` with `mod:md_two;`. A module whose header names another file is refused (`NITPICK-RESOLVE-012`): a `shapes2.npk` that starts with `mod:shapes;` gets "a file's header names the file -- `mod:shapes2;`".
+- Every file starts with its header, `mod:` and the file's own name. `shapes.npk` starts with `mod:shapes;`, and `md_two.npk` with `mod:md_two;`. (A module can also be a folder holding a `mod.npk`; that file is named after the folder, so `tiling/mod.npk` starts with `mod:tiling;`.) A module whose header names another file is refused (`NITPICK-RESOLVE-012`): a `shapes2.npk` that starts with `mod:shapes;` gets "a file's header names the file -- `mod:shapes2;`".
 - `pub` in front of `func:area` exports it: another file may use it. `twice` has no `pub`, so it is private to `shapes.npk`. `perimeter` may call it, because a module can always use its own private functions.
 - `use "./shapes.npk".*;` imports every `pub` name of `shapes.npk`, so `md_two` calls `area` and `perimeter` as if they were its own.
 - `main` and `failsafe` belong in the root only. A module has neither.
 
 ## The ways to import
 
-Name this one `md_forms`. Its `use` lines:
+Name this one `md_forms`. Its `use` lines, in place of `use "./shapes.npk".*;` (keep the `nio.npk` one):
 
 ```nitpick
 use "./shapes.npk".{area};
@@ -119,7 +119,7 @@ There are four ways to write a `use`:
 - `use "./shapes.npk".*;`, the **wildcard** from the first program, imports every `pub` name.
 - `use "./shapes.npk".{area};` is **selective**: it imports the names in the braces and nothing else. Separate several with commas, as in `{area, perimeter}`.
 - `use "./shapes.npk".perimeter;` imports **a single name**. It's the same as the selective form with one name in it, `{perimeter}`.
-- `use "./shapes.npk" as sh;` is an **alias**. It imports no names at all. Instead `sh` stands for the module, and you reach its `pub` names through it, qualified: `sh.area(5i32, 2i32)`.
+- `use "./shapes.npk" as sh;` is an **alias**. It imports no names at all. Instead `sh` stands for the module, and you reach its `pub` functions through it, qualified: `sh.area(5i32, 2i32)`. A type can't be written that way: for a struct such as the later `Grade`, `gr.Grade:g` is refused (`NITPICK-PARSE-001`), so import a type by name or with a wildcard.
 
 Reach for the selective form first. Anyone reading the root sees which file each name comes from, and a name added to the module later can't clash with one of yours, as a wildcard's can (see the last section). The alias is the choice when two modules have names in common, or when the module's name makes the call clearer. Keep the wildcard for a small module you wrote yourself.
 
@@ -300,8 +300,8 @@ It prints:
 
 (`two_digits` takes character codes: 52 is `4`, 50 is `2`, and 120 is `x`.)
 
-- An error is known by its module and its name together: `NotADigit` from `digits.npk` is `digits.NotADigit`. An error declaration is always public, so any file may name it this way.
-- The root imports only `reader.npk`, but it can still name `digits.NotADigit` in a `pick` arm: the qualified name needs no import.
+- An error is known by its module and its name together: `NotADigit` from `digits.npk` is `digits.NotADigit`. An error declaration is always public, even without `pub`.
+- The root imports only `reader.npk`, but it can still name `digits.NotADigit` in a `pick` arm: there the qualified name needs no import. Anywhere else it does: `Error:expected = digits.NotADigit;` or `fail digits.NotADigit;` in this root is refused (`NITPICK-RESOLVE-002`, "cannot find `digits`") until the root also has `use "./digits.npk" as digits;`.
 - `?|` gives the default `-1` if `two_digits` fails, and `pick (r.err)` tells the errors apart, as on the [errors page](05_ERRORS.md).
 - The root's `failsafe` must name every error that a `fail` anywhere in the program could send to it, even one from a file two imports away, and even when every call catches it. Here every call catches it, so the arm's `exit 20i32` never runs, but without the `(digits.NotADigit)` arm the root is refused (`NITPICK-REACH-002`, "`failsafe` does not name `digits.NotADigit`, which can reach it"). The message spells the arm to add.
 
@@ -354,7 +354,7 @@ It prints:
 
 An import cycle is allowed. A `use` brings in names and runs nothing, so the compiler reads every declaration in every file before it looks inside any function, and the order of the files never matters. A cycle is still a hint that a function may belong in the other module, so keep one only when, as here, the two parts really do call each other.
 
-## Two modules with the same name
+## Two modules that export the same name
 
 Save this as `boxes.npk`. Like `shapes.npk`, it exports a function called `area`:
 
@@ -371,7 +371,7 @@ Importing `area` from both files is refused at the second `use`. The compiler do
 - with two wildcards, `use "./shapes.npk".*;` and then `use "./boxes.npk".*;`, it is refused (`NITPICK-RESOLVE-008`). The message is printed as a `warning` and says that the earlier import is bound, but the build stops all the same, with no program built;
 - with two selective imports, `use "./shapes.npk".{area};` and then `use "./boxes.npk".{area};`, it is refused (`NITPICK-RESOLVE-001`, "`area` is already imported into this module by an earlier `use`").
 
-The same happens when an import brings in a name the root declares itself: if the root has its own `func:area`, `use "./shapes.npk".{area};` is refused (`NITPICK-RESOLVE-001`), and `use "./shapes.npk".*;` is refused (`NITPICK-RESOLVE-008`). That one is again printed as a `warning`, this time saying the local declaration wins, and again the build stops. To use both, import one by name and reach the other through an alias. Name this root `md_clash`. Its `use` lines:
+The same happens when an import brings in a name the root declares itself: if the root has its own `func:area`, `use "./shapes.npk".{area};` is refused (`NITPICK-RESOLVE-001`), and `use "./shapes.npk".*;` is refused (`NITPICK-RESOLVE-008`). That one is again printed as a `warning`, this time saying the local declaration wins, and again the build stops. To use both there, keep the root's own `area` and reach the module's through an alias: `use "./shapes.npk" as sh;`, then `sh.area(…)`. With two modules, as above, import one by name and reach the other through an alias. Name this root `md_clash`. Its `use` lines:
 
 ```nitpick
 use "./shapes.npk".{area};
@@ -395,11 +395,11 @@ the outside of a 2 by 3 by 4 box: 52
 ## In short
 
 - Every file starts with `mod:` and its own name. The root holds `main` and `failsafe`; modules hold neither. Build the root, and the compiler follows its imports.
-- `pub` exports a function, struct or `Rules`; anything without it is private to its file (`NITPICK-RESOLVE-003` when named, unknown through a wildcard).
+- `pub` exports a function, struct or `Rules`; anything else without it is private to its file (`NITPICK-RESOLVE-003` when named, unknown through a wildcard). Errors are always public.
 - Import with `use "./file.npk".{a, b};` first; `.*`, a single `.name` and `as m` (then `m.name`) are the other forms.
 - Imports aren't passed on. A module that should pass a name on imports it with `pub use`.
 - A struct and a `Rules` cross files like functions, and a rule on a field is checked wherever the field is written.
-- An error is named `module.Name` from anywhere, and the root's `failsafe` must name every error that can reach it.
-- Two modules may import each other. Two imports of the same name are refused; import one by name and alias the other.
+- An error is named `module.Name`: in a `pick` arm with no import, anywhere else through an import of its module. The root's `failsafe` must name every error that can reach it.
+- Two modules may import each other. Two imports that bring in different things under one name are refused (importing the same function twice is fine); import one by name and alias the other.
 
 Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 3a45b7c4.
