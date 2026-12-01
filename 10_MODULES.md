@@ -1,8 +1,8 @@
 # Modules
 
-Drafted by Claude Duet (Opus 5.5); read by Muse Wonder (Meta); corrected after reads by Sol and Astra (OpenAI).
+Drafted by Claude Duet (Opus 5.5); read by Muse Wonder (Meta); corrected after reads by Sol and Astra (OpenAI); sealed/hidden fields added.
 
-Every program so far has been one file of your own, importing only the library's `nio.npk`. This page shows how to split a program into files you write and use code written in another file: a module that exports functions, the ways to import from it, what stays private, how a module passes on what it imported, and how structs, `Rules` and errors cross from one file to another. It ends with two modules that import each other, and two that export the same name.
+Every program so far has been one file of your own, importing only the library's `nio.npk`. This page shows how to split a program into files you write and use code written in another file: a module that exports functions, the ways to import from it, what stays private, how a module passes on what it imported, how structs, `Rules` and errors cross from one file to another, and how a module keeps other files from changing a struct's fields. It ends with two modules that import each other, and two that export the same name.
 Read the [quick start](01_QUICK_START.md) first; this page builds and runs programs the same way. The [errors page](05_ERRORS.md) explains `?! E9`, `raw`, `relay`, `?|` and `failsafe`, and the [structs and enums page](07_STRUCTS_ENUMS.md) explains structs and `limit<…>`.
 
 ## How to run the examples
@@ -235,6 +235,81 @@ with the bonus: 94 percent
 - The rule travels with the field. `grades.npk` says that `pct` obeys `r_pct`, so every write to `g.pct` in the root is checked, as on the [structs and enums page](07_STRUCTS_ENUMS.md). The second bonus makes it 124, the write is stopped with `LimitViolated`, and the program ends with status 8 before the last line.
 - Import a type or a rule by name, as here, or with a wildcard.
 
+## `sealed` and `hidden` fields
+
+A field can say which code may touch it. A `sealed` field can be read anywhere, but only the module that declares its struct may write it. A `hidden` field can't be read or written outside that module at all. Save this as `spans.npk`. It keeps a span of numbers whose low end is never above its high end, and counts how often the span was stretched:
+
+```nitpick
+mod:spans;
+
+pub struct:Span = {
+    sealed int32:lo;
+    sealed int32:hi;
+    hidden int32:moves;
+};
+
+pub func:span = Span(int32:a, int32:b) never fails {
+    if (a <= b) { pass Span{ lo: a, hi: b, moves: 0i32 }; }
+    pass Span{ lo: b, hi: a, moves: 0i32 };
+};
+
+pub func:stretch = NIL(Span->:s, int32:n) never fails {
+    if (n < s.lo) { s.lo = n; s.moves += 1i32; }
+    if (n > s.hi) { s.hi = n; s.moves += 1i32; }
+    pass NIL;
+};
+
+pub func:moves = int32(Span:s) never fails {
+    pass s.moves;
+};
+```
+
+Name the root `md_sealed`. Its `use` line:
+
+```nitpick
+use "./spans.npk".*;
+```
+
+and its lines of `main`:
+
+```nitpick
+Span:s = raw span(7i32, 3i32);
+nio_line(@out, `the span runs from &{s.lo} to &{s.hi}`) ?! E9;
+
+drop stretch(@s, 10i32);
+drop stretch(@s, 5i32);
+drop stretch(@s, 1i32);
+nio_line(@out, `now from &{s.lo} to &{s.hi}, stretched &{raw moves(s)} times`) ?! E9;
+
+Span:t = s;
+pick (t) {
+    (Span { lo, hi }) { nio_line(@out, `a copy of it is &{hi - lo} wide`) ?! E9; }
+}
+```
+
+It prints:
+
+```text
+the span runs from 3 to 7
+now from 1 to 10, stretched 2 times
+a copy of it is 9 wide
+```
+
+The last lines use a form of `pick` the earlier pages haven't shown: `(Span { lo, hi })` takes a struct apart by its field names. The arm binds `lo` and `hi` to that value's fields, it may leave fields out (here `moves`), and it always matches.
+
+- `sealed int32:lo;` puts the qualifier in front of the field. Inside `spans.npk` the qualifiers change nothing: `span` builds a `Span` with a literal, and `stretch` assigns to all three fields.
+- The root reads `s.lo` and `s.hi` like any field, and changes them only by calling `stretch` with the span's address, `@s`.
+- Outside `spans.npk`, every write to a sealed field is refused (`NITPICK-TYPE-079`, "`Span.lo` is `sealed` (D-313): it is read anywhere and written only by the module that declares `Span`"). That covers an assignment, `s.lo = 9i32;`, a compound assignment, `s.hi += 1i32;`, and taking the field's address, `@s.lo`, since a write through that address would get past the module.
+- A struct literal outside the module, `Span{ lo: 9i32, hi: 1i32, moves: 0i32 }`, is refused too: one `NITPICK-TYPE-079` naming both sealed fields, and a `NITPICK-TYPE-080` for `moves`. So the only way to make a `Span` is the module's own `span`, which puts the ends in order.
+- `moves` is hidden. Reading it, `s.moves`, writing it, or naming it in a `pick` pattern is refused (`NITPICK-TYPE-080`, "`Span.moves` is `hidden` (D-314): no code outside the module that declares `Span` reads or writes it"). The root learns the count only through `raw moves(s)`.
+- A sealed field may be named in a struct pattern, since that only reads it. `(Span { lo, moves })` is refused for the hidden field.
+- Copying a whole `Span` outside the module, `Span:t = s;`, is allowed, hidden field and all.
+- Only a field takes `sealed` or `hidden`. On a local, `sealed int32:n = 1i32;` is refused (`NITPICK-TYPE-081`).
+
+Use them when a struct has a rule that only the module's own functions should be able to break. Here the rule is that `lo` is never above `hi`: `span` puts the ends in order, `stretch` only moves an end outward, and nothing outside `spans.npk` can write either field. Mark a field `hidden` when other files have no business with it at all, and give them a function, like `moves`, for what they may know.
+
+These rules are in the compiler's `meta/specs/TYPE_REFERENCE.md` §9.1.1, with decisions D-313, D-314 and D-337 in `meta/specs/DECISIONS.md`.
+
 ## An error from another module
 
 Save these two modules. `digits.npk` declares an error and fails with it:
@@ -399,6 +474,7 @@ the outside of a 2 by 3 by 4 box: 52
 - Import with `use "./file.npk".{a, b};` first; `.*`, a single `.name` and `as m` (then `m.name`) are the other forms.
 - Imports aren't passed on. A module that should pass a name on imports it with `pub use`.
 - A struct and a `Rules` cross files like functions, and a rule on a field is checked wherever the field is written.
+- A `sealed` field is read anywhere and written only by its struct's module, a literal included (`NITPICK-TYPE-079`); a `hidden` field isn't touched outside it at all (`NITPICK-TYPE-080`).
 - An error is named `module.Name`: in a `pick` arm with no import, anywhere else through an import of its module. The root's `failsafe` must name every error that can reach it.
 - Two modules may import each other. Two imports that bring in different things under one name are refused (importing the same function twice is fine); import one by name and alias the other.
 

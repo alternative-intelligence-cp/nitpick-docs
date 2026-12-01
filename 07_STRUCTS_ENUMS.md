@@ -203,7 +203,7 @@ and exits with status 8.
 - Here `40` and `90` are fine. Adding `20` gives `110`, so the program stops with `LimitViolated`, and `failsafe` exits 8. The last line is never printed.
 - The rule must also hold for `0`. A number field can end up holding that "empty" value without any write that the check sees, so a rule like `{ $ >= 1i32 }` is refused where it is attached (`NITPICK-TYPE-077`).
 
-Fields can also be marked `sealed`, so that only the module that declares the struct may write them, or `hidden`, so that only that module may touch them at all; those belong with modules and are left for a later page.
+Fields can also be marked `sealed`, so that only the module that declares the struct may write them, or `hidden`, so that only that module may touch them at all. Those belong with modules, and the [modules page](10_MODULES.md#sealed-and-hidden-fields) covers them.
 
 ## Enums: one of a fixed list
 
@@ -366,7 +366,7 @@ This is what makes enums safe to grow. If you later add a `Circle` variant to `S
 
 `(*)` changes that. `has_corners` would still compile after you add `Circle`, because its `(*)` arm takes `Circle` too, and it would say a circle has corners. So use `(*)` only where "everything else" really is the right answer for variants that don't exist yet, and name each variant everywhere else, as `area` does.
 
-Structs and enums can also take type parameters, such as an enum that holds a value of any one type. The [generics and traits page](11_GENERICS_TRAITS.md) covers generic structs and functions; generic enums come on a later page.
+Structs and enums can also take type parameters, such as an enum that holds a value of any one type. The [generics and traits page](11_GENERICS_TRAITS.md) covers generic structs and functions, and [generic enums](11_GENERICS_TRAITS.md#an-enum-for-several-types) too.
 
 ## In short
 

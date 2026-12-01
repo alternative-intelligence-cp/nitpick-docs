@@ -157,11 +157,12 @@ Parentheses make grouping explicit.
 | `impl:Point:Read = { func:read = int32(Point:self) never fails { pass self.x; }; };` | An implementation supplies a trait method for a type. |
 | `error:MissingItem;` | A named error declaration. |
 | `struct:Box<T> = { T:value; }; func:id<T: Copy> = T(T:x) never fails { pass x; };` | A generic struct and a function with a trait bound. Build a value with the bare name: `Box<int32>:b = Box{ value: 3i32 };` (`Box<int32>{ … }` is refused). |
+| `enum:Found<T> = { At(T); Nowhere; };` | A generic enum; see [generic enums](11_GENERICS_TRAITS.md#an-enum-for-several-types). `Found.At(3i32)` takes `T` from where it goes or from its value; a variant with no data takes it only from where it goes: `Found<int32>:f = Found.Nowhere;`. |
 | `use "./helpers.npk".*;` | Import public declarations from a source file, using a path relative to this file. |
 | `inline func:a = int32() never fails { pass 1i32; }; noinline func:b = int32() never fails { pass 2i32; };` | Inlining modifiers on a function; the reference files don't describe their effect yet. |
 | `comptime func:f = int32() never fails { pass 7i32; }; comptime(raw f())` | A comptime function and a compile-time call. |
-| `struct:S = { sealed int32:x; };` | A field readable outside its declaring module, but writable only inside it (TYPE_REFERENCE.md §9.1.1). |
-| `hidden int32:x;` | A struct field that code outside its declaring module cannot read or write (TYPE_REFERENCE.md §9.1.1). |
+| `struct:S = { sealed int32:x; };` | A field readable outside its declaring module, but writable only inside it, a struct literal included (TYPE_REFERENCE.md §9.1.1; see [sealed and hidden fields](10_MODULES.md#sealed-and-hidden-fields)). |
+| `hidden int32:x;` | A struct field that code outside its declaring module cannot read or write, nor name in a literal or a `pick` pattern (TYPE_REFERENCE.md §9.1.1). |
 | `stack int32[2]:a = [1i32, 2i32];` | Asks for the stack memory space for this local; see `meta/specs/MEMORY_REFERENCE.md`. |
 | `mod:example;` | Name this source module example; save it as example.npk. |
 | `mod:helpers = { pub func:f = int32() never fails { pass 7i32; }; };` | An inline module; pub makes f available to importers. |

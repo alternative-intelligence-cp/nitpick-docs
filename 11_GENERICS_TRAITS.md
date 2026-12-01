@@ -1,8 +1,8 @@
 # Generics and traits
 
-Drafted by Claude Duet (Opus 5.5); read by Muse Wonder (Meta); corrected after reads by Sol and Astra (OpenAI).
+Drafted by Claude Duet (Opus 5.5); read by Muse Wonder (Meta); corrected after reads by Sol and Astra (OpenAI); generic enums added.
 
-So far each parameter of a function you wrote, and each field of a struct, has had its type fixed where it was declared. This page shows how to let the caller choose the type instead, and so write one function for several types, and one struct that can hold several types, with a type parameter `T`. It then shows how to say what a type can do, with a trait, and how a generic function asks for that, with a bound.
+So far each parameter of a function you wrote, and each field of a struct, has had its type fixed where it was declared. This page shows how to let the caller choose the type instead, and so write one function for several types, one struct that can hold several types, and one enum that can carry them, with a type parameter `T`. It then shows how to say what a type can do, with a trait, and how a generic function asks for that, with a bound.
 Read the [quick start](01_QUICK_START.md) first; this page builds and runs programs the same way. The [numbers page](04_NUMBERS.md) explains the number types and their suffixes, the [errors page](05_ERRORS.md) explains `?! E9`, `raw`, `never fails` and `failsafe`, the [structs and enums page](07_STRUCTS_ENUMS.md) explains structs, and the [arrays and lists page](09_ARRAYS_LISTS.md) first used the `::<int64>` in `list_init::<int64>(4i64)`, which this page explains.
 
 ## How to run the examples
@@ -123,6 +123,73 @@ the first of each: 640 and -1.5
 - In a type, the type argument goes in plain angle brackets: `Pair<int32>:size`. The literal names the struct alone, `Pair{first: 640i32, second: 480i32}`, and the binding's type says what `T` is. Writing `Pair<int32>{first: 640i32, …}` is refused (`NITPICK-PARSE-002`, "expected an expression").
 - Fields are read and written as in any struct.
 - `first_of` takes a `Pair<T>` and gives its first field. It is called at `Pair<int32>` and at `Pair<flt64>`, and the compiler works out `T` from the pair each time.
+
+## An enum for several types
+
+An enum can take a type parameter too, so that one declaration carries a value of whichever type you choose. Name this one `gt_enum`. It declares `Found`, which either holds the value that was found or says that nothing was, a plain struct to put in it, and two functions that use it:
+
+```nitpick
+enum:Found<T> = {
+    At(T);
+    Nowhere;
+};
+
+struct:Point = {
+    int32:x;
+    int32:y;
+};
+
+func:first_over = Found<int32>(int32[5]:xs, int32:bar) never fails {
+    for (int32:x in xs) {
+        if (x > bar) { pass Found.At(x); }
+    }
+    pass Found.Nowhere;
+};
+
+func:or_else<T: Copy> = T(Found<T>:f, T:fallback) never fails {
+    T:r = pick (f) {
+        (Found.At(v))   { give v; },
+        (Found.Nowhere) { give fallback; }
+    };
+    pass r;
+};
+```
+
+and its `main` runs:
+
+```nitpick
+int32[5]:xs = [4i32, 9i32, 2i32, 15i32, 7i32];
+Found<int32>:a = raw first_over(xs, 8i32);
+pick (a) {
+    (Found.At(x))   { nio_line(@out, `the first number over 8 is &{x}`) ?! E9; },
+    (Found.Nowhere) { nio_line(@out, "no number is over 8") ?! E9; }
+}
+
+Found<int32>:b = raw first_over(xs, 20i32);
+Found<int32>:none = Found.Nowhere;
+nio_line(@out, `or_else gives &{raw or_else(b, 0i32)}, &{raw or_else(Found.At(5000000000i64), 0i64)} and &{raw or_else(none, 7i32)}`) ?! E9;
+
+Found<Point>:p = Found.At(Point{x: 3i32, y: 4i32});
+pick (p) {
+    (Found.At(q))   { nio_line(@out, `found a point at (&{q.x}, &{q.y})`) ?! E9; },
+    (Found.Nowhere) { nio_line(@out, "found no point") ?! E9; }
+}
+```
+
+It prints:
+
+```
+the first number over 8 is 9
+or_else gives 0, 5000000000 and 7
+found a point at (3, 4)
+```
+
+- `enum:Found<T> = { At(T); Nowhere; };` declares a generic enum: `At` carries one `T`, and `Nowhere` carries nothing. As with `Pair`, the compiler makes one enum for each type it is used with, so `Found<int32>`, `Found<int64>` and `Found<Point>` here are three different types.
+- `Found.At(x)` makes a value, as a variant with data always does. The compiler takes `T` from where the value goes, such as `first_over`'s result type `Found<int32>` or a binding's type, and otherwise from the value inside: passed to `or_else`, `Found.At(5000000000i64)` is a `Found<int64>`. A value that doesn't fit where it goes is refused: `Found<int32>:c = Found.At(5i64);` gets `NITPICK-TYPE-007`, "expected `int32`, found `int64`".
+- `Found.Nowhere` carries nothing to learn `T` from, so it needs a type where it goes: `first_over`'s result type, or the binding's type in `Found<int32>:none = Found.Nowhere;`. Passed straight to the generic `or_else`, as `or_else(Found.Nowhere, 7i32)`, it is refused (`NITPICK-TYPE-022`, "`T` cannot be inferred for `Found.Nowhere`"). Give it a binding with its type first, as `none` is here.
+- `pick` takes a `Found` apart as it does any enum with data: `(Found.At(x))` names the value it holds for that arm. A `pick` must still cover every variant, so leaving out the `(Found.Nowhere)` arm is refused (`NITPICK-PICK-001`, "this `pick` does not cover Nowhere").
+- `or_else` is a generic function that takes a generic enum: a `Found<T>` for any `T` with the bound `Copy`, which lets its `pick` hand out the `T` it found. A `Found<Point>` can be made and taken apart with `pick`, as `main` does, but `or_else(p, …)` with one is refused (`NITPICK-TYPE-017`, "`Point` does not implement `Copy`, which `or_else`'s parameter `T` requires"), as `choose` with two `Point`s is.
+- The prelude declares no generic enum of its own. `Result<T>`, which a function that can fail returns, is built into the compiler, and the [errors page](05_ERRORS.md) covers it.
 
 ## Saying what a type can do: traits
 
@@ -248,7 +315,8 @@ three of each have 24 edges
 
 ## In short
 
-- `func:name<T> = …` and `struct:Name<T> = { … }` take a type parameter `T`. The compiler makes one copy for each type they are used with.
+- `func:name<T> = …`, `struct:Name<T> = { … }` and `enum:Name<T> = { … }` take a type parameter `T`. The compiler makes one copy for each type they are used with.
+- A generic enum's variant takes its type from where it goes or from the value it carries: `Found.At(5i64)` passed to a generic function is a `Found<int64>`. A variant with no data, such as `Found.Nowhere`, needs the type written where it goes, `Found<int32>:none = Found.Nowhere;`.
 - The compiler usually works `T` out from the arguments. When it can't, write it with the turbofish: `choose::<int64>(…)`, `list_init::<int64>(…)`. In a type, write plain brackets: `Pair<int32>`.
 - A `T` can be copied only under the bound `T: Copy`, which every number type has.
 - `trait:Name = { … };` lists methods with `Self`; `impl:Type:Trait = { … };` gives them bodies for one type, with exactly the trait's signatures, once per type.
