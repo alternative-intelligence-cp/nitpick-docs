@@ -1,6 +1,6 @@
 # Control flow
 
-Drafted by Claude Duet (Opus 5.5); read by Muse Wonder (Meta); corrected after reads by Sol and Astra (OpenAI).
+Drafted by Claude Duet (Opus 5.5); read by Muse Wonder (Meta); corrected after reads by Sol and Astra (OpenAI); retry and `unbounded` forms added after the author's question.
 
 This page covers how a program decides and repeats: `if` and `else`, the `is` ternary, `pick` (Nitpick's match), the loops `while`, `for`, `till`, `loop` and `when`, leaving a loop with `break` and `continue`, and where `exit` may appear.
 Read the [quick start](01_QUICK_START.md) first; this page builds and runs programs the same way. The [errors page](05_ERRORS.md) explains `?! E9` and `failsafe`, which every example uses.
@@ -227,10 +227,8 @@ while (x > 0i32) decreases x {
 }
 
 int32:t = 0i32;
-// no simple bound to state; the loop ends through `break`
-while (true) unbounded {
+while (t * t <= 50i32) decreases 50i32 - t * t {
     t += 1i32;
-    if (t * t > 50i32) { break; }
 }
 nio_line(@out, `the first square over 50 is &{t * t}`) ?! E9;
 ```
@@ -247,7 +245,8 @@ the first square over 50 is 64
 ```
 
 - `decreases x` is a promise: `x` is a whole number that never goes below zero and gets smaller on every trip, so the loop must end. Here `x` goes 100, 33, 11, 3, 1, then 0, and the loop ends.
-- When a loop has no such number, write `unbounded` instead, with a comment on the line above saying why. That marks the loop as one that might run forever, so a reader can find it. This one ends through `break`.
+- The measure can be any expression that shrinks, not only a counter. In the second loop, `50 - t * t` is 50, 49, 46, 41, 34, 25, 14, then 1 at the top of each trip; when `t` reaches 8, `t * t` is 64, the condition fails, and the loop ends.
+- When a loop has no such number, write `unbounded` instead, as "A loop that may not end" below explains.
 - A `while` with neither, or with both, is refused (`NITPICK-TYPE-072`).
 
 The promise is checked at the top of every trip, in every build. Name this one `ctl_decreases`:
@@ -268,6 +267,61 @@ trip 0
 ```
 
 and exits with status 91. On the second trip `10 - (i / 2)` is still 10, not smaller, so the program stops with `DecreasesViolated` and `failsafe` exits 91. `done` is never printed.
+
+### Trying at most a fixed number of times
+
+A retry loop stops for one of two reasons: the thing it tries works, or it runs out of tries. The number of tries the program allows is the number that shrinks, so make it the measure, and put it in the condition too. Then running out of tries ends the loop normally, and the code after the loop decides what giving up means. Name this one `ctl_retry`:
+
+```nitpick
+int32[2]:works_on = [3i32, 8i32];
+for (int32:w in works_on) {
+    int32:tries = 0i32;
+    bool:more = true;
+    int64:left = 5i64;
+    while (more && (left > 0i64)) decreases left {
+        tries += 1i32;
+        if (tries == w) { more = false; }
+        left = left - 1i64;
+    }
+    if (more) {
+        nio_line(@out, `works on try &{w}: gave up after &{tries} tries`) ?! E9;
+    } else {
+        nio_line(@out, `works on try &{w}: done in &{tries} tries`) ?! E9;
+    }
+}
+```
+
+It prints:
+
+```text
+works on try 3: done in 3 tries
+works on try 8: gave up after 5 tries
+```
+
+- `left` starts at 5 and drops by one on every trip, so `decreases left` holds. `left > 0i64` in the condition ends the loop after the fifth try. Without it, running out would trap, not end: `left` reaches 0 with `more` still `true`, the next trip takes it below zero, and the program stops with `DecreasesViolated` instead of reaching the code that gives up.
+- `more` stays `true` while the tries keep failing, and after the loop it tells the two endings apart. With `w` at 3, the third try works. With `w` at 8, none of the five tries works, so the loop runs out and gives up.
+- Running out of tries isn't an error here. It is a normal way out of the loop, and the `if` after it handles it.
+
+### A loop that may not end
+
+Some loops have no such number: an event loop that runs until the program is told to stop, or a loop that reads until the input ends. Write `unbounded` on these, with the reason in a comment on the line above:
+
+```nitpick
+// an event loop: runs until the program is told to stop
+while (true) unbounded {
+    …
+}
+```
+
+`unbounded` is not for a loop whose number is only awkward to write. If the loop ends at a number you can work out, give it `decreases`, as the second loop of `ctl_while` does. With the reason right above the keyword, one command lists every loop in your files that may not end, each with its reason:
+
+```sh
+grep -B1 unbounded *.npk
+```
+
+None of this page's programs needs `unbounded`. A runnable example comes on the page where event loops arrive.
+
+Both rules, a retry loop's measure and `unbounded` with its reason, come from decision D-316 in the compiler's `meta/specs/DECISIONS.md`, which explains why.
 
 ## Walking a range or an array with `for`
 
@@ -465,7 +519,8 @@ the scan stopped at 4
 | You want to | Use |
 |---|---|
 | repeat while a condition holds, with a number that shrinks each trip | `while (…) decreases …` |
-| repeat with no such number (an event loop, reading until the input ends) | `while (…) unbounded`, with the reason on the line above |
+| try something at most N times, then give up | `while (more && (left > 0i64)) decreases left`, with `left` counting the tries down |
+| repeat with no such number (an event loop, reading until the input ends) | `while (true) unbounded`, with the reason on the line above |
 | go through every element of an array, or a range of values | `for (T:x in …)` |
 | count from 0 up to a limit | `till(limit, step)` |
 | count between any two bounds, up or down | `loop(start, limit, step)` |
