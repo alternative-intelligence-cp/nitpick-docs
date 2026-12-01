@@ -245,7 +245,7 @@ the first square over 50 is 64
 ```
 
 - `decreases x` is a promise: `x` is a whole number that never goes below zero and gets smaller on every trip, so the loop must end. Here `x` goes 100, 33, 11, 3, 1, then 0, and the loop ends.
-- The measure can be any expression that shrinks, not only a counter. In the second loop, `50 - t * t` is 50, 49, 46, 41, 34, 25, 14, then 1 at the top of each trip; when `t` reaches 8, `t * t` is 64, the condition fails, and the loop ends.
+- The measure needn't be a counter. It can be any plain integer expression that a contract allows, so a function called in it must be `pure`, or it's refused (`NITPICK-TYPE-060`). In the second loop, `50 - t * t` is 50, 49, 46, 41, 34, 25, 14, then 1 at the top of each trip; when `t` reaches 8, `t * t` is 64, the condition fails, and the loop ends.
 - When a loop has no such number, write `unbounded` instead, as "A loop that may not end" below explains.
 - A `while` with neither, or with both, is refused (`NITPICK-TYPE-072`).
 
@@ -270,7 +270,7 @@ and exits with status 91. On the second trip `10 - (i / 2)` is still 10, not sma
 
 ### Trying at most a fixed number of times
 
-A retry loop stops for one of two reasons: the thing it tries works, or it runs out of tries. The number of tries the program allows is the number that shrinks, so make it the measure, and put it in the condition too. Then running out of tries ends the loop normally, and the code after the loop decides what giving up means. Name this one `ctl_retry`:
+A retry loop stops for one of two reasons: the thing it tries works, or it runs out of tries. The tries left are the number that shrinks, so make them the measure, and put them in the condition too. Then running out of tries ends the loop normally, and the code after the loop decides what giving up means. Name this one `ctl_retry`:
 
 ```nitpick
 int32[2]:works_on = [3i32, 8i32];
@@ -298,7 +298,7 @@ works on try 3: done in 3 tries
 works on try 8: gave up after 5 tries
 ```
 
-- `left` starts at 5 and drops by one on every trip, so `decreases left` holds. `left > 0i64` in the condition ends the loop after the fifth try. Without it, running out would trap, not end: `left` reaches 0 with `more` still `true`, the next trip takes it below zero, and the program stops with `DecreasesViolated` instead of reaching the code that gives up.
+- `left` starts at 5 and drops by one on every trip, so `decreases left` holds. `left > 0i64` in the condition ends the loop after the fifth try. Without it, `left` is 0 at the top of the sixth trip, which passes the check, so a sixth try runs. If that try works, the loop ends normally; if it fails, the check at the top of the next trip stops the program with `DecreasesViolated`.
 - `more` stays `true` while the tries keep failing, and after the loop it tells the two endings apart. With `w` at 3, the third try works. With `w` at 8, none of the five tries works, so the loop runs out and gives up.
 - Running out of tries isn't an error here. It is a normal way out of the loop, and the `if` after it handles it.
 
@@ -313,7 +313,7 @@ while (true) unbounded {
 }
 ```
 
-`unbounded` is not for a loop whose number is only awkward to write. If the loop ends at a number you can work out, give it `decreases`, as the second loop of `ctl_while` does. With the reason right above the keyword, one command lists every loop in your files that may not end, each with its reason:
+`unbounded` is not for a loop whose number is only awkward to write. Give a loop `decreases` when a whole number gets smaller on every trip, like the tries left in `ctl_retry` or `50 - t * t` in `ctl_while`. A loop that waits on a deadline or an event, with no such number, says `unbounded` with its reason. With the reason right above the keyword, this command lists every line that contains `unbounded` in the current folder's `.npk` files, with the line above each, so it also catches comments that mention the word:
 
 ```sh
 grep -B1 unbounded *.npk

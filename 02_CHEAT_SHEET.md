@@ -74,9 +74,9 @@ Parentheses make grouping explicit.
 | `for (int32:i in 1i32..3i32)` | Inclusive range: 1, 2, 3. |
 | `for (int32:i in 0i32...3i32)` | Half-open range: 0, 1, 2. |
 | `for (int32:v in a)` | Walk an array, a slice or an `Iterator` value. `v` is a copy of each element. |
-| `while (x < 3i32) decreases 3i32 - x { x += 1i32; }` | Loop while the condition holds. Every `while` says why it ends: `decreases E`, a plain integer (`intN` or `uintN`, not `tbb`) that gets smaller on every trip and never goes below zero (checked on every trip; your failsafe may need a DecreasesViolated arm), or `unbounded`. With neither, or with both, it's refused (`NITPICK-TYPE-072`). |
+| `while (x < 3i32) decreases 3i32 - x { x += 1i32; }` | Loop while the condition holds. Every `while` says why it ends: `decreases E`, a plain integer (`intN` or `uintN`, not `tbb`) that gets smaller on every trip and never goes below zero (checked on every trip; your failsafe needs a DecreasesViolated arm), or `unbounded`. With neither, or with both, it's refused (`NITPICK-TYPE-072`). |
 | `while (more && (left > 0i64)) decreases left { ...; left = left - 1i64; }` | Try something at most a fixed number of times. The tries left are the measure and part of the condition, so running out ends the loop normally, and the code after it decides what giving up means. |
-| `while (true) unbounded { ... }` | A loop that may never end, such as an event loop or reading to the end of input. Give the reason in a comment on the line above, and leave the loop with `break`. |
+| `while (true) unbounded { ... }` | A loop that may never end, such as an event loop or reading to the end of input. Give the reason in a comment on the line above. The loop ends at a `break`, or when its condition turns false. |
 | `when (k > 0i32) decreases k { ... } then { ... } end { ... }` | A `while` that knows whether its body ran. `then` runs if the body ran at least once, even when it left by `break`; `end` runs only if the body never ran. A `pass` or `exit` in the body skips both. Both clauses are optional. Give a binding its value before the loop if you read it after; one first assigned in the clauses is refused (`NITPICK-ASSIGN-001`). |
 | `till(4i32, 1i32) { s += $; }` | Count up from 0 to just below the limit, by the step: `$` is 0, 1, 2, 3. `$` is always an `int64`. |
 | `loop(0i32, 10i32, 3i32) { ... }` | Count from the start toward the limit, which is left out: 0, 3, 6, 9. |
@@ -161,7 +161,7 @@ Parentheses make grouping explicit.
 | `use "./helpers.npk".*;` | Import public declarations from a source file, using a path relative to this file. |
 | `inline func:a = int32() never fails { pass 1i32; }; noinline func:b = int32() never fails { pass 2i32; };` | Inlining modifiers on a function; the reference files don't describe their effect yet. |
 | `comptime func:f = int32() never fails { pass 7i32; }; comptime(raw f())` | A comptime function and a compile-time call. |
-| `struct:S = { sealed int32:x; };` | A field readable outside its declaring module, but writable only inside it, a struct literal included (TYPE_REFERENCE.md §9.1.1; see [sealed and hidden fields](10_MODULES.md#sealed-and-hidden-fields)). |
+| `pub struct:S = { sealed int32:x; };` | A field readable outside its declaring module, but writable only inside it, a struct literal included (TYPE_REFERENCE.md §9.1.1; see [sealed and hidden fields](10_MODULES.md#sealed-and-hidden-fields)). |
 | `hidden int32:x;` | A struct field that code outside its declaring module cannot read or write, nor name in a literal or a `pick` pattern (TYPE_REFERENCE.md §9.1.1). |
 | `stack int32[2]:a = [1i32, 2i32];` | Asks for the stack memory space for this local; see `meta/specs/MEMORY_REFERENCE.md`. |
 | `mod:example;` | Name this source module example; save it as example.npk. |

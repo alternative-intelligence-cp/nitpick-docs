@@ -297,10 +297,10 @@ a copy of it is 9 wide
 
 The last lines use a form of `pick` the earlier pages haven't shown: `(Span { lo, hi })` takes a struct apart by its field names. The arm binds `lo` and `hi` to that value's fields, it may leave fields out (here `moves`), and it always matches.
 
-- `sealed int32:lo;` puts the qualifier in front of the field. Inside `spans.npk` the qualifiers change nothing: `span` builds a `Span` with a literal, and `stretch` assigns to all three fields.
+- `sealed int32:lo;` puts the qualifier in front of the field. Inside the module that declares `Span`, the qualifiers change nothing: `span` builds a `Span` with a literal, and `stretch` assigns to all three fields.
 - The root reads `s.lo` and `s.hi` like any field, and changes them only by calling `stretch` with the span's address, `@s`.
-- Outside `spans.npk`, every write to a sealed field is refused (`NITPICK-TYPE-079`, "`Span.lo` is `sealed` (D-313): it is read anywhere and written only by the module that declares `Span`"). That covers an assignment, `s.lo = 9i32;`, a compound assignment, `s.hi += 1i32;`, and taking the field's address, `@s.lo`, since a write through that address would get past the module.
-- A struct literal outside the module, `Span{ lo: 9i32, hi: 1i32, moves: 0i32 }`, is refused too: one `NITPICK-TYPE-079` naming both sealed fields, and a `NITPICK-TYPE-080` for `moves`. So the only way to make a `Span` is the module's own `span`, which puts the ends in order.
+- Outside the module that declares `Span`, every write to a sealed field is refused (`NITPICK-TYPE-079`, "`Span.lo` is `sealed` (D-313): it is read anywhere and written only by the module that declares `Span`"). That covers an assignment, `s.lo = 9i32;`, a compound assignment, `s.hi += 1i32;`, and taking the field's address, `@s.lo`, since a write through that address would get past the module.
+- A struct literal outside the module, `Span{ lo: 9i32, hi: 1i32, moves: 0i32 }`, is refused too: one `NITPICK-TYPE-079` naming both sealed fields, and a `NITPICK-TYPE-080` for `moves`. So code outside the module makes a `Span` by calling `span`, which puts the ends in order.
 - `moves` is hidden. Reading it, `s.moves`, writing it, or naming it in a `pick` pattern is refused (`NITPICK-TYPE-080`, "`Span.moves` is `hidden` (D-314): no code outside the module that declares `Span` reads or writes it"). The root learns the count only through `raw moves(s)`.
 - A sealed field may be named in a struct pattern, since that only reads it. `(Span { lo, moves })` is refused for the hidden field.
 - Copying a whole `Span` outside the module, `Span:t = s;`, is allowed, hidden field and all.
