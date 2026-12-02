@@ -2,10 +2,10 @@
 
 Drafted by Claude Duet (Opus 5.5); read by Muse Wonder (Meta); corrected after reads by Sol and Astra (OpenAI).
 
-Nitpick has four number types that count in threes and nines instead of twos: `trit`, `tryte`, `nit` and `nyte`. This page explains how balanced ternary and balanced nonary work, then shows the four types, their literals (what `1T01tri` means), their arithmetic, the three-valued logic on single digits, reading one digit, and casts to the plain integers.
+Nitpick has four number types that count in threes and nines instead of twos: `trit`, `tryte`, `nit` and `nyte`. This page explains how balanced ternary and balanced nonary work, then shows the four types, their literals (what `1T01tri` means), their arithmetic, the logic operators on single digits, reading one digit, casts to the plain integers, and what `nit` and `nyte` are for.
 Read the [quick start](01_QUICK_START.md) first; this page builds and runs programs the same way. The [numbers page](04_NUMBERS.md) explains the plain integers, the casts `=>` and `=>!`, and `tbb`, whose `ERR` works the same way as it does here.
 
-One word to keep apart: the [control flow page](06_CONTROL.md) calls `is` "the `is` ternary" because it chooses between three parts, a condition and two values. That has nothing to do with base 3, which is what "ternary" means on this page.
+One word to keep apart: the [control flow page](06_CONTROL.md) calls `is` "the `is` ternary" because it takes three parts: a condition, and two values for it to choose between. That has nothing to do with base 3, which is what "ternary" means on this page.
 
 ## How to run the examples
 
@@ -111,7 +111,7 @@ a nyte reaches 29524 too, in 5 nits
 ```
 
 - A balanced-ternary literal ends in `tri`, `ter` or the short form `t`; `1T01tri` and `1T01t` are the same 19. A balanced-nonary literal ends in `non` or `n`; `1A2non` and `1A2n` are the same 74.
-- A literal always starts with a numeral. When a value's first digit is a letter, write a `0` in front, which changes nothing: `0T10t` is −6, `0D4n` is −32, `0Ttri` is −1 and `0Dnon` is −4. Without the `0`, `T10t` is a name, not a number, so `tryte:minus_six = T10t;` is refused (`NITPICK-RESOLVE-002`, "cannot find `T10t` in this scope").
+- A numeric literal always starts with a decimal digit, 0 to 9. When a value's first digit is a letter, write a `0` in front, which changes nothing: `0T10t` is −6, `0D4n` is −32, `0Ttri` is −1 and `0Dnon` is −4. Without the `0`, `T10t` is a name, not a number, so `tryte:minus_six = T10t;` is refused (`NITPICK-RESOLVE-002`, "cannot find `T10t` in this scope").
 - A ternary type also takes an ordinary literal with no suffix: `tryte:c = 19;` is the same value as `1T01t`, and `nyte:ntop = 29524;` is a nyte's largest value. The literal is checked against the type's exact range, so `nyte:ntop = 29525;` is refused (`NITPICK-TYPE-031`, "the value of this literal does not fit `nyte` (D-148/D-197): the balanced range is ±29524"), and so is `trit:yes = 2;` ("the balanced range is ±1").
 - `1111111111t` (ten 1s) is a tryte's largest value and `0TTTTTTTTTTt` (ten `T`s, after the `0`) its smallest.
 - `.len` is the number of digits, as an `int64`: 10 for a `tryte`, 5 for a `nyte`, and 1 for a `trit` or a `nit`.
@@ -138,6 +138,10 @@ tryte:share = a / zero;
 trit:one = 1;
 trit:two = one + one;
 nio_line(@out, `top + 1 is &{over}, a / zero is &{share}, and 1 + 1 as a trit is &{two}`) ?! E9;
+nit:four = 4non;
+nit:step = 1non;
+nit:five = four + step;
+nio_line(@out, `4 + 1 as a nit is &{five}`) ?! E9;
 
 tryte:still = over * 0;
 nio_line(@out, `ERR times 0 is &{still}`) ?! E9;
@@ -158,13 +162,14 @@ a + b is 107, a - b is 93, and a * b is 700
 a / b is 14, and a % b is 2
 n / m is 111, and n % m is 1
 top + 1 is ERR, a / zero is ERR, and 1 + 1 as a trit is ERR
+4 + 1 as a nit is ERR
 ERR times 0 is ERR
 over holds ERR, so it is not compared
 after over = 5, over < top is true
 ```
 
 - A single digit doesn't divide: `t / f` on two `trit`s is refused (`NITPICK-TYPE-051`, "`trit` has no division: a single balanced digit divides into nothing anyone writes (D-197) — `tryte` and `nyte` divide"), and so is `p % q` on two `nit`s.
-- A result past the type's range is `ERR`, as with `tbb` on the [numbers page](04_NUMBERS.md): `29524 + 1` is `ERR` as a `tryte`, and `1 + 1` is `ERR` as a `trit`, since a trit holds only −1 to 1. A division by zero is `ERR` too.
+- A result past the type's range is `ERR`, as with `tbb` on the [numbers page](04_NUMBERS.md): `29524 + 1` is `ERR` as a `tryte`, `1 + 1` is `ERR` as a `trit`, since a trit holds only −1 to 1, and `4 + 1` is `ERR` as a `nit`, since a nit holds only −4 to 4. A division by zero is `ERR` too.
 - Any arithmetic on `ERR` gives `ERR` again, even `ERR * 0`. Assigning a new value clears it, as `over = 5;` does.
 - `is_err(x)` tests for `ERR`. Test with it before you compare: `<`, `>` and the other comparisons work on these types, in numeric order, but comparing an `ERR` value sends `TbbErr` to the `failsafe` and stops the program, as the next section shows.
 - A ternary type computes only with its own type. `a + 7i32` on a `tryte` is refused (`NITPICK-TYPE-008`, "`tryte` computes only with another `tryte`"). Give the other value the type first, as `tryte:b = 7;` does, or cast it.
@@ -191,9 +196,9 @@ over is ERR
 
 `over > top` compares an `ERR` value, so it sends `TbbErr` to `failsafe`, which exits 6. The last line never runs. The `is_err` test in `tn_arith` is how to avoid this.
 
-## Three-valued logic on trit and nit
+## Three-valued logic on trit, and min and max on nit
 
-A `trit` can stand for true (1), unknown (0) or false (−1). On a `trit` and a `nit`, `&` is the smaller of its two values and `|` the larger. On −1, 0 and 1 that makes them AND and OR in this three-valued logic; a `nit` also holds −4 to −2 and 2 to 4, and there `&` and `|` are still just the smaller and the larger. NOT is `0 - x`. Name this one `tn_kleene`:
+A `trit` can stand for true (1), unknown (0) or false (−1). On a `trit`, `&` is the smaller of its two values and `|` the larger, which makes them AND and OR in this three-valued logic. NOT is `0 - x`. A `nit` has the same `&`, `|` and `0 - x`, still the smaller and the larger, but over nine values, −4 to 4. For inputs from −1, 0 and 1, these three give the same results on a `nit` as on a `trit`, as the `as nits, t & u` line shows. Arithmetic can differ: `1 + 1` is `ERR` as a `trit` but 2 as a `nit`. What −4 to −2 and 2 to 4 mean is up to the program: see [what `nit` and `nyte` are for](#what-nit-and-nyte-are-for). Name this one `tn_kleene`:
 
 ```nitpick
 trit:t = 1tri;
@@ -202,6 +207,11 @@ trit:f = 0Ttri;
 nio_line(@out, `t & u is &{t & u}, t & f is &{t & f}, and u & f is &{u & f}`) ?! E9;
 nio_line(@out, `t | u is &{t | u}, t | f is &{t | f}, and u | f is &{u | f}`) ?! E9;
 nio_line(@out, `NOT t is &{0 - t}, NOT u is &{0 - u}, and NOT f is &{0 - f}`) ?! E9;
+
+nit:nt = 1non;
+nit:nu = 0non;
+nit:nf = 0Anon;
+nio_line(@out, `as nits, t & u is &{nt & nu}, t | f is &{nt | nf}, and NOT f is &{0 - nf}`) ?! E9;
 
 nit:p = 3non;
 nit:q = 0Bnon;
@@ -217,6 +227,7 @@ It prints:
 t & u is 0, t & f is -1, and u & f is -1
 t | u is 1, t | f is 1, and u | f is 0
 NOT t is -1, NOT u is 0, and NOT f is 1
+as nits, t & u is 0, t | f is 1, and NOT f is 1
 as nits, 3 & -2 is -2, and 3 | -2 is 3
 t & e is ERR, and f | e is ERR
 ```
@@ -239,10 +250,14 @@ nio_line(@out, `-60 has trits &{y.trit(2i64)}, &{y.trit(1i64)} and &{y.trit(0i64
 
 nyte:n = 100;
 nio_line(@out, `100 has nits &{n.nit(2i64)}, &{n.nit(1i64)} and &{n.nit(0i64)} at weights 81, 9 and 1`) ?! E9;
+nyte:m = 0 - n;
+nio_line(@out, `-100 has nits &{m.nit(2i64)}, &{m.nit(1i64)} and &{m.nit(0i64)}`) ?! E9;
 nio_line(@out, `the top trit of 60 is &{x.trit(9i64)}, and x.len is &{x.len}`) ?! E9;
+nio_line(@out, `the top nit of 100 is &{n.nit(4i64)}, and n.len is &{n.len}`) ?! E9;
 
 tryte:e = ERR;
-nio_line(@out, `a digit of ERR is &{e.trit(0i64)}`) ?! E9;
+nyte:ne = ERR;
+nio_line(@out, `a digit of ERR is &{e.trit(0i64)}, as a trit or as a nit: &{ne.nit(0i64)}`) ?! E9;
 ```
 
 It prints:
@@ -251,16 +266,18 @@ It prints:
 60 has trits 1, -1 and 0 at weights 9, 3 and 1
 -60 has trits -1, 1 and 0
 100 has nits 1, 2 and 1 at weights 81, 9 and 1
+-100 has nits -1, -2 and -1
 the top trit of 60 is 0, and x.len is 10
-a digit of ERR is ERR
+the top nit of 100 is 0, and n.len is 5
+a digit of ERR is ERR, as a trit or as a nit: ERR
 ```
 
 - 60 is `1T1T0` in balanced ternary: 81 − 27 + 9 − 3 + 0. Its digits at weights 9, 3 and 1 are 1, −1 and 0, as the first line shows.
-- −60 has every digit flipped, as the section on balanced ternary said.
+- −60 has every digit flipped, as the section on balanced ternary said, and so has −100 as a `nyte`.
 - 100 is 1×81 + 2×9 + 1 in balanced nonary, so its nits are 1, 2 and 1.
-- A `tryte` has trits, not nits: `x.nit(4i64)` on a `tryte` is refused (`NITPICK-TYPE-051`, "`tryte` has no method `nit`: its digits extract with `.trit(i)` and count with `.len`").
-- The index can be any integer type; these examples use `int64`. A `tryte`'s digits are 0 to 9 and a `nyte`'s 0 to 4; the top ones of a small number are 0.
-- Reading a digit of `ERR` gives `ERR`, as `e.trit(0i64)` shows.
+- A `tryte` has trits, not nits: `x.nit(4i64)` on a `tryte` is refused (`NITPICK-TYPE-051`, "`tryte` has no method `nit`: its digits extract with `.trit(i)` and count with `.len`"). In the same way a `nyte` has nits, not trits: `n.trit(4i64)` on a `nyte` is refused (`NITPICK-TYPE-051`, "`nyte` has no method `trit`: its digits extract with `.nit(i)` and count with `.len`").
+- The index is a plain integer, such as an `int64`, as here. A `tryte` index is refused (`NITPICK-TYPE-051`, "the digit index is an integer (D-197)"). The digit indices run 0 to 9 for a `tryte` (`x.len` is 10) and 0 to 4 for a `nyte` (`n.len` is 5); the top digits of a small number are 0.
+- Reading a digit of `ERR` gives `ERR`, from a `tryte` or a `nyte`, as `e.trit(0i64)` and `ne.nit(0i64)` show.
 
 ### An index past the last digit
 
@@ -280,7 +297,7 @@ It prints this, then exits with status 90:
 asking for trit 10 of a tryte
 ```
 
-`x.len` is 10, one past the last digit, so `x.trit(i)` sends `OutOfBounds` to `failsafe`, as an array index past the end does.
+`x.len` is 10, one past the last digit, so `x.trit(i)` sends `OutOfBounds` to `failsafe`, as an array index past the end does. A `nyte` stops the same way at `n.nit(i)` when `i` is `n.len`, which is 5.
 
 ## Casts to and from the plain integers
 
@@ -296,6 +313,15 @@ tryte:in1 = 100i32 => tryte;
 tryte:in2 = 30000i32 =>! tryte;
 nio_line(@out, `100i32 => tryte is &{in1}, and 30000i32 =>! tryte is &{in2}`) ?! E9;
 
+nyte:v = 60;
+int32:kv = v => int32;
+int8:sv = v =>! int8;
+nio_line(@out, `as a nyte, 60 => int32 is &{kv}, and 60 =>! int8 is &{sv}`) ?! E9;
+
+nyte:nin1 = 100i32 => nyte;
+nyte:nin2 = 30000i32 =>! nyte;
+nio_line(@out, `100i32 => nyte is &{nin1}, and 30000i32 =>! nyte is &{nin2}`) ?! E9;
+
 nyte:n = t => nyte;
 tryte:back = n => tryte;
 nio_line(@out, `60 as a nyte is &{n}, and back as a tryte &{back}`) ?! E9;
@@ -306,12 +332,14 @@ It prints:
 ```
 60 => int32 is 60, and 60 =>! int8 is 60
 100i32 => tryte is 100, and 30000i32 =>! tryte is ERR
+as a nyte, 60 => int32 is 60, and 60 =>! int8 is 60
+100i32 => nyte is 100, and 30000i32 =>! nyte is ERR
 60 as a nyte is 60, and back as a tryte 60
 ```
 
-- Leaving for a plain integer that holds every value, `=>` is enough: `t => int32`. When the target can't hold them all, write `=>!`: `t => int8` is refused (`NITPICK-TYPE-009`, "`tryte` does not fit in `int8`, so this conversion can lose information"). Here `60` fits in an `int8`.
-- Coming in, `=>!` turns a value past the range into `ERR`, as `30000i32 =>! tryte` does.
-- `tryte` and `nyte` hold the same values, so a cast between them keeps the value and changes only how its digits are counted: 60 as a `nyte` is still 60.
+- Leaving for a plain integer that holds every value, `=>` is enough: `t => int32`. When the target can't hold them all, write `=>!`: `t => int8` is refused (`NITPICK-TYPE-009`, "`tryte` does not fit in `int8`, so this conversion can lose information"). Here `60` fits in an `int8`. A `nyte` leaves the same way: `v => int8` on a `nyte` is refused (`NITPICK-TYPE-009`, "`nyte` does not fit in `int8`, so this conversion can lose information"), and `v =>! int8` is accepted.
+- Coming in, `=>` is enough for a value in range, and `=>!` turns a value past the range into `ERR`, as `30000i32 =>! tryte` and `30000i32 =>! nyte` do.
+- `tryte` and `nyte` hold the same values, so a cast between them keeps the value: 60 as a `nyte` is still 60. The digits themselves change: the digit worth 1 is 0 as a trit, but −3 as a nit, since 60 is 81 − 2×9 − 3.
 
 Two casts stop the program, each with `TbbErr`. Coming in with `=>`, a value past the range stops it. Name this one `tn_cast_enter`:
 
@@ -343,13 +371,44 @@ It prints this, then exits with status 6:
 e is ERR
 ```
 
+A `nyte` stops the same way in both cases: `30000i32 => nyte`, and an `ERR` `nyte` cast to `int32`.
+
+## What nit and nyte are for
+
+A `nyte` holds the same values as a `tryte`, so it isn't there for range. What differs is its digits: they are nits, which you read with `.nit(i)` and write in nonary literals such as `4A0D2non`. That makes a `nyte` the natural container for data that is base 9: one `nyte` holds five nine-level digits. Two uses, as examples of what a program can do with them:
+
+- **Nonary-encoded data**, such as a signal sampled at nine levels from −4 to 4: each sample is one nit, and five samples fit in one `nyte`.
+- **A graded scale.** The language names −1, 0 and 1 false, unknown and true (D-197), and on those a `nit` gives a `trit`'s answers. A program that needs degrees can read all nine values as a scale instead: 0 is no lean, ±1 a slight lean, ±4 a firm one. `&` then keeps the value lower on the scale, nearer no, and `|` the value higher, nearer yes, which is how min and max work in graded ("fuzzy") logic.
+
+The language gives −4 to −2 and 2 to 4 no fixed meaning: the program decides what they stand for. Name this one `tn_graded`:
+
+```nitpick
+nyte:wave = 4A0D2non;
+nio_line(@out, `five samples, oldest first: &{wave.nit(4i64)}, &{wave.nit(3i64)}, &{wave.nit(2i64)}, &{wave.nit(1i64)}, &{wave.nit(0i64)}`) ?! E9;
+
+nit:a = 3non;
+nit:b = 0Bnon;
+nio_line(@out, `a leans yes at 3, b leans no at -2: a & b is &{a & b}, and a | b is &{a | b}`) ?! E9;
+```
+
+It prints:
+
+```
+five samples, oldest first: 4, -1, 0, -4, 2
+a leans yes at 3, b leans no at -2: a & b is -2, and a | b is 3
+```
+
+- The program chose to keep its oldest sample in the top digit, so it reads `wave.nit(4i64)` first. That order is the program's choice, not the language's.
+- `a & b` is −2: AND keeps the value lower on the scale, here a lean toward no. `a | b` is 3: OR keeps the value higher, here a strong lean toward yes, one short of firm. With two no's, AND keeps the firmer one: −4 & −1 is −4.
+
 ## In short
 
 - Balanced ternary has the digits −1, 0 and 1, and balanced nonary −4 to 4, so a negative number needs no minus sign. Nitpick writes −1 as `T`, and −1 to −4 as `A` to `D`.
 - `trit` and `nit` are one digit; `tryte` (ten trits) and `nyte` (five nits) both hold −29524 to 29524.
-- Literals end in `tri`, `ter` or `t`, and `non` or `n`, and start with a numeral: `1T01tri` is 19, `0Ttri` is −1. A plain literal like `42` works in a ternary slot, checked against the exact range.
+- Literals end in `tri`, `ter` or `t`, and `non` or `n`, and start with a decimal digit: `1T01tri` is 19, `0Ttri` is −1. A plain literal like `42` works in a ternary slot, checked against the exact range.
 - `+ - *` at all four; `/ %` at `tryte` and `nyte` only. Past the range, or dividing by zero, gives `ERR`; test with `is_err` before comparing, since comparing `ERR` sends `TbbErr` to `failsafe`.
-- On `trit` and `nit`, `&` is the smaller value, `|` the larger, and `0 - x` is NOT.
+- On `trit` and `nit`, `&` is the smaller value, `|` the larger, and `0 - x` is NOT; for inputs from −1, 0 and 1, these three give the same results on a `nit` as on a `trit`.
+- The language gives a `nit`'s −4 to −2 and 2 to 4 no fixed meaning. A program can use `nit` and `nyte` for nine-level data, or read all nine values as a graded scale.
 - `t.trit(i)` and `n.nit(i)` read one digit, index 0 the least significant; `.len` counts them.
 - `=>` and `=>!` cast to and from the plain integers, and directly between `tryte` and `nyte`, which keeps the value (and `ERR`). Another twisted family, such as `tbb`, is reached through a plain integer (`NITPICK-TYPE-032`). The `failsafe` needs a `(TbbErr)` arm.
 

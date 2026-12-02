@@ -115,7 +115,7 @@ Parentheses make grouping explicit.
 | `frac8, frac16, frac32, frac64` | Fractional numeric types. |
 | `tbb8, tbb16, tbb32, tbb64, tbb128, tbb256` | Twisted balanced binary numeric types. |
 | `char8, char16, char32` | Character types. |
-| `trit, tryte, nit, nyte; tryte:n = 29524;` | Ternary and nonary integer types; tryte is a balanced-ternary integer. |
+| `tryte:n = 29524;` | Ternary and nonary integer types. `trit` is one balanced-ternary digit (−1 to 1) and `tryte` ten of them; `nit` is one balanced-nonary digit (−4 to 4) and `nyte` five of them. `tryte` and `nyte` both hold −29524 to 29524. See [ternary and nonary numbers](12_TERNARY_NONARY.md). |
 | `string:s = "hello"; s.len; cstring:c = "hello";` | A string with a length field, and a C-compatible string. |
 | `Duration:d = raw duration_ms(3i64); raw duration_secs(2i64)` | Construct durations from milliseconds or seconds; .ns is the duration in nanoseconds. |
 | `bool` | The type of true and false. |

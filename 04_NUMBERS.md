@@ -192,6 +192,8 @@ share is 1
 - Comparing an `ERR` value sends `TbbErr` to `failsafe`. So test with `is_err` first, as above.
 - Assigning a new value clears `ERR`, as `share = 1tbb8;` does.
 
+Four more types, `trit`, `tryte`, `nit` and `nyte`, count in threes and nines instead of twos, and their `ERR` works the same way as a `tbb`'s. They have a page of their own: [ternary and nonary numbers](12_TERNARY_NONARY.md).
+
 ## Wide integers
 
 When 64 bits are not enough, there are `int128`, `int256`, `int512`, `int1024`, `int2048` and `int4096`, and the same widths of `uint`. They behave like the smaller integers, including the overflow trap and division.
