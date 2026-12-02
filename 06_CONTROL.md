@@ -217,7 +217,7 @@ It prints:
 
 ## Repeating with `while`
 
-A `while` repeats its body as long as its condition holds. Every `while` also says why it will stop. Name this one `ctl_while`:
+A `while` repeats its body as long as its condition holds. Every `while` also says why it ends, or that it may not. Name this one `ctl_while`:
 
 ```nitpick
 int32:x = 100i32;
@@ -245,7 +245,7 @@ the first square over 50 is 64
 ```
 
 - `decreases x` is a promise: `x` is a whole number that never goes below zero and gets smaller on every trip, so the loop must end. Here `x` goes 100, 33, 11, 3, 1, then 0, and the loop ends.
-- The measure needn't be a counter. It can be any plain integer expression that a contract allows, so a function called in it must be `pure`, or it's refused (`NITPICK-TYPE-060`). In the second loop, `50 - t * t` is 50, 49, 46, 41, 34, 25, 14, then 1 at the top of each trip; when `t` reaches 8, `t * t` is 64, the condition fails, and the loop ends.
+- The measure needn't be a counter. It can be any plain integer expression that a contract allows, so a function called in it must be `pure` and `never fails`, and the call is spelled `raw f(…)` (D-221). Otherwise it's refused: `NITPICK-TYPE-060`, or `NITPICK-TYPE-042` when `raw` is put on a function that may fail. In the second loop, `50 - t * t` is 50, 49, 46, 41, 34, 25, 14, then 1 at the top of each trip; when `t` reaches 8, `t * t` is 64, the condition fails, and the loop ends.
 - When a loop has no such number, write `unbounded` instead, as "A loop that may not end" below explains.
 - A `while` with neither, or with both, is refused (`NITPICK-TYPE-072`).
 
