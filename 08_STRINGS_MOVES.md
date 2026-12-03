@@ -2,7 +2,7 @@
 
 Drafted by Claude Duet (Opus 5.5); read by Muse Wonder (Meta); corrected after reads by Sol and Astra (OpenAI).
 
-A number is just bits, and copying it costs nothing. A `string` is different: it can own a block of memory that holds its text, and Nitpick makes sure every such block has exactly one owner, which frees it once. This page shows what that means in practice: what `=` does with a string, what happens when you pass one to a function or return one, how `move` hands a string to a new owner, and how all of this carries over to a struct with a `string` field.
+A number is just bits, and `=` copies them. A `string` is different: it can own a block of memory that holds its text, and Nitpick makes sure every such block has exactly one owner, which frees it once. This page shows what that means in practice: what `=` does with a string, what happens when you pass one to a function or return one, how `move` hands a string to a new owner, and how all of this carries over to a struct with a `string` field.
 Read the [quick start](01_QUICK_START.md) first; this page builds and runs programs the same way. The [errors page](05_ERRORS.md) explains `?! E9` and `failsafe`, and the [structs and enums page](07_STRUCTS_ENUMS.md) explains structs.
 
 ## How to run the examples
@@ -16,7 +16,7 @@ npkbuild sm_owns
 
 The first program is shown in full. Later sections show the declarations they add above `main`, and the lines of `main` between `NioW:out = raw nio_stdout();` and `nio_end(@out) ?! E9;`. Put them in place in a copy of the first program, and change the `mod:` line and the file name to the section's name.
 
-Every example ends with the same `failsafe` as the [structs and enums page](07_STRUCTS_ENUMS.md). When a program stops early, its exit status tells you why: `9` means that writing to the screen, or making a copy of a string, failed.
+Every example ends with the same `failsafe` as the [structs and enums page](07_STRUCTS_ENUMS.md). When a program stops early, its exit status tells you why: `9` means that writing to the screen failed, and `92` that memory ran out.
 
 ## A string owns its text
 
@@ -74,7 +74,7 @@ greeting is now hello!
 - `greeting + ", world"` makes a **new** string with its own block. `greeting` keeps its own text, as the first line shows.
 - `greeting = greeting + "!";` builds the new text first, then gives it to `greeting`, which now owns a block. Whatever block a string owned before such an assignment is freed at that point, because nothing owns it any more; here the old text was the literal, so there was nothing to free.
 - When a binding's block ends, the string it owns is freed; that and an assignment over it, as above, are how a string is released. `exit`, which ends these programs' `main`, frees nothing: the program stops, and the operating system takes back all its memory. `drop` has nothing to do with it: `drop greeting;` is refused (`NITPICK-TYPE-007`, "`drop` needs a `Result`, and this is `string`"). To free a string early, declare it inside an inner block `{ … }` that ends where you want it gone.
-- `cstring`, the type of `main`'s `argv`, follows the same rules as `string`; these pages only read it.
+- `cstring`, the type of each element of `main`'s `argv`, follows the same rules as `string`; these pages only read it.
 
 ## `=` does not copy a string
 
@@ -116,7 +116,7 @@ first and second differ
 ```
 
 - `first.clone()` makes a second string with its own block and the same text. `second` owns that copy, so changing `second` leaves `first` as it was.
-- Making a copy needs memory, and getting memory can fail, so `.clone()` returns a `Result`. Use it like any other `Result`; here `?! E9` stops the program if the copy fails. Writing `string:second = first.clone();` is refused (`NITPICK-TYPE-007`, "expected `string`, found `Result<string>`").
+- `.clone()` returns a `Result`, so use it like any other `Result`; here `?! E9` takes the copy. Running out of memory for the copy doesn't come back as that error: the program stops with `HeapOom`, and `failsafe` exits 92. Writing `string:second = first.clone();` is refused (`NITPICK-TYPE-007`, "expected `string`, found `Result<string>`").
 - To compare two strings, use `.eq`. `a == b` is refused on a string (`NITPICK-TYPE-034`: "`string` has no built-in `==`"). `.eq` is a method that can't fail, so `raw first.eq(third)` takes its `bool`, as `raw` does for any such call (the [errors page](05_ERRORS.md) explains `raw`). Without `raw`, `if (first.eq(third))` is refused (`NITPICK-TYPE-007`: "this must be a `bool`, and is `Result<bool>`").
 - To put two strings in order, use `.cmp`. `a < b` is refused on a string, as `==` is (`NITPICK-TYPE-008`: "`string` has no ordering"). `a.cmp(b)` returns a `Result<Ordering>` that can't fail, so `raw a.cmp(b)` gives the `Ordering`, `Less`, `Equal` or `Greater`, by the bytes of the text, and a `pick` sorts it out, as `sm_order` below does. Without `raw`, `Ordering:o = a.cmp(b);` is refused (`NITPICK-TYPE-007`, "expected `Ordering`, found `Result<Ordering>`").
 
@@ -180,6 +180,7 @@ It prints:
 Ada has 3 letters; Ada!
 ```
 
+- `s.len` counts bytes, so `letters` counts letters only in text like `Ada`, where each letter is one byte: for `Zoë` it gives 4.
 - A plain parameter such as `string:s` **lends** the string to the function. The function can read it, and the caller still owns it afterwards: `name` is printed after both calls.
 - A lent string is read-only. `s = s + "!";` inside the function is refused (`NITPICK-TYPE-085`: "a plain parameter of an owning type is LENT"). Build a new string instead, as `shout` does.
 - `pass s + "!";` returns a new string, and the caller owns it: `loud` would be freed when its block ends, but `main` ends with `exit`, so the operating system takes that memory back instead.
@@ -216,7 +217,7 @@ name is now Grace
 - `move(name)` hands the string to a new owner. `other` now owns the text, and `name` owns nothing.
 - After a move the old binding can't be read. Reading `name` before the next line would be refused (`NITPICK-MOVE-001`: "this binding was moved out of and is invalid until it is assigned again"). Moving it a second time is refused the same way.
 - Assigning a new value makes it usable again: `name = "Grace";` is fine, and `name` then owns the new text.
-- `move string:s` declares a parameter that **takes** the string. The caller writes `move(other)` at the call, so every hand-over is visible where it happens. The function then owns `s`, and frees it when it returns.
+- `move string:s` declares a parameter that **takes** the string. The caller writes `move(other)` at the call, so every hand-over is visible where it happens; a new string, such as `"Ada" + "!"`, goes in as it is. The function then owns `s`, and frees it when it returns, unless it hands it back with `pass s;`.
 - A function with a plain parameter can't pass it on to a `move` parameter, because it was only lent the string. `pass raw keep(move(s));` there is refused (`NITPICK-TYPE-047`: "this parameter was lent, not given"). Declare the parameter `move` instead.
 
 ## A struct with a `string` field
@@ -269,18 +270,18 @@ a copy of its text: fresh
 ```
 
 - `describe` takes a plain parameter, so the whole `Label` is lent to it, string and all, and `a` is still usable after the call.
-- `a.text = a.text + " v2";` builds new text and stores it in the field; the old text is freed.
+- `a.text = a.text + " v2";` builds new text and stores it in the field. Old text that owned a block would be freed; here it was the literal `"draft"`, so there was nothing to free.
 - `Label:b = a;` is refused (`NITPICK-TYPE-046`, "`Label` owns storage … so it is move-only"), just as for a string. `move(a)` hands over the whole struct, and `retire` takes it with a `move` parameter.
-- Moving any field out of a struct, even a number, moves the whole binding it belongs to. After `string:t = move(a.text);`, reading `a.uses` is refused (`NITPICK-MOVE-001`), even though `uses` is a number. Move the whole struct, or `.clone()` the field, as the last lines do. To copy a number field, just read it: `int32:n = a.uses;`, with no `move`.
+- Moving any field out of a struct, even a number, makes the whole binding unusable until it is assigned again, though only that field is handed over. After `string:t = move(a.text);`, reading `a.uses` is refused (`NITPICK-MOVE-001`), even though `uses` is a number. Move the whole struct, or `.clone()` the field, as the last lines do. To copy a number field, just read it: `int32:n = a.uses;`, with no `move`.
 - Assigning a whole new `Label` to `a` makes it usable again.
 
 ## In short
 
-- A `string` owns its text. It is freed when its binding's block ends, never by `drop`.
+- A `string` made while the program runs owns its text. It is freed when its binding's block ends, never by `drop`.
 - `=` from one string binding to another is refused. Write `.clone()` for a copy (it returns a `Result`) or `move(...)` to hand it over.
 - `+` makes a new string; compare strings with `.eq`, not `==`, and order them with `.cmp`, not `<`.
 - A plain parameter lends a string: the function reads it and the caller keeps it. A `move` parameter takes it, and the caller writes `move(...)`.
 - A moved-from binding can't be read until you assign it again.
-- A struct with a `string` field follows the same rules, and moving any of its fields moves its whole binding.
+- A struct with a `string` field follows the same rules, and moving any of its fields makes its whole binding unusable.
 
 Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 3a45b7c4.

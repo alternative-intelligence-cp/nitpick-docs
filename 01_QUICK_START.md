@@ -46,7 +46,7 @@ ld.lld -static -o hello hello.o ~/.local/lib/nitpick/npkrt.o
 
 What's in it, as in INSTALL.md section 5:
 
-- `main` takes the command line and returns an `int32`. `exit` stops the program and is legal only in `main` and `failsafe`.
+- `main` takes the command line and returns an `int32`. `exit` stops the program and is legal only in `main` and `failsafe`, and not in a `defer` body even there (`NITPICK-TYPE-040`).
 - `write` makes one kernel write to file descriptor 1. Its `Result` is followed by `?! E9` to take the value or send `E9` to `failsafe` on failure. `discard` explicitly discards the returned byte count.
 - `failsafe` receives uncaught errors and must name every error that can reach it, as well as include `(*)`. The exit statuses in its arms are this program's own choice; other programs in these pages choose their own.
 

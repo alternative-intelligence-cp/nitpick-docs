@@ -85,7 +85,7 @@ total 9000070000
 and exits with status 0.
 
 - The everyday signed types are `int8`, `int16`, `int32` and `int64`, and the unsigned ones `uint8` to `uint64`; wider ones are covered under "Wide integers" below. Pick one wide enough for every value the number can take; `int32` and `int64` are the usual choices for counts and sizes.
-- On this page every integer literal names its type with a suffix: `100i8`, `200u8`, `9000000000i64`. A literal without one takes its type from where it's used, as in `int32:x = 5;`.
+- On this page every integer literal names its type with a suffix: `100i8`, `200u8`, `9000000000i64`. A literal without one takes its type from where it's used, as in `int32:x = 5;`. A literal's digits must also fit a signed 64-bit number, so a larger value such as `top` above is built with arithmetic (`9223372036854775817u64` is refused, `NITPICK-LEX-004`).
 - Two values of different types never mix by themselves. `count + big` is refused (`NITPICK-TYPE-007`), so you write the widening cast `count => int64` and the addition happens in `int64`.
 - A `uint64` prints its full value, also above the largest `int64`.
 - Integer `/` rounds toward zero, so `-7 / 2` is `-3`. The remainder `%` takes the sign of the left operand, so `-7 % 2` is `-1`.
@@ -109,7 +109,7 @@ level is 120
 ```
 
 and exits with status 3: `100 + 20` fits in an `int8`, but `120 + 20` does not, so the second addition sends `IntOverflow` to `failsafe`. The last line never runs.
-The same holds for `+`, `-`, `*` and `+=` at every integer width, signed and unsigned. Dividing by zero is a separate error, `DivByZero`:
+The same holds for `+`, `-`, `*` and `+=` at every integer width, signed and unsigned. Dividing by zero is a separate error, `DivByZero`. The divisor below is a variable, because a division by a constant zero is refused when compiling (`NITPICK-TYPE-004`):
 
 ```nitpick
 int32:total = 10i32;
@@ -324,7 +324,7 @@ parts of -21/8: -2 -5 8
 - `.whole`, `.num` and `.denom` read the parts. Both `.whole` and `.num` carry the sign, so the value is the whole part plus the fraction num/denom: -2 + (-5/8) = -21/8.
 - `=>!` to an integer drops the fraction toward zero.
 - A result that is not exact, such as a division by zero or a value too large for the width, is `ERR`. Comparing an `ERR` value sends `TbbErr` to `failsafe`, so test with `is_err` first.
-- A `frac` has `+`, `-`, `*`, `/` and the comparisons, and no `%` (`NITPICK-TYPE-052`).
+- A `frac` has `+`, `-`, `*`, `/` and the comparisons `<`, `<=`, `>`, `>=`, `==` and `!=`. It has no `<=>` (`NITPICK-TYPE-088`) and no `%` (`NITPICK-TYPE-052`).
 
 ## Fixed point: tfp
 
@@ -414,7 +414,7 @@ It prints `f is 3000000000.0` and exits with status 5.
 ## Rounding you can rely on
 
 - **Integer `/` and `%`:** the quotient rounds toward zero; the remainder has the sign of the left operand.
-- **Float literals:** a literal is the nearest value of its type to the number written, ties going to the even neighbour. A literal too large for its type, or a nonzero one that would round to zero, is refused (`NITPICK-TYPE-031`); one in the subnormal range, such as `1.0e-40f32`, is kept.
+- **Float literals:** a literal is the nearest value of its type to the number written, ties going to the even neighbour. A literal that rounds to infinity, or a nonzero one that rounds to zero, is refused (`NITPICK-TYPE-031`). `3.4028235e38f32`, a little over the largest `flt32`, rounds down to it and is kept, and so is one in the subnormal range, such as `1.0e-40f32`.
 - **Float arithmetic:** IEEE 754, each result rounded to the nearest float.
 - **Float to integer with `=>!`:** toward zero, or `CastRange` when there is no integer answer.
 - **`tfp` arithmetic:** multiplication rounds down; division rounds toward zero; `.floor()` and `.trunc()` do what their names say.

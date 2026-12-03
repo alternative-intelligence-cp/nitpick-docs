@@ -10,16 +10,16 @@ For `./lib/...` imports, save the source beside `lib/` at the compiler clone roo
 | Example | Meaning |
 |---|---|
 | `int32:n = 3i32; n = 4i32;` | Type, name, initial value; then assignment. |
-| `fixed int64:n = argv.len;` | A write-once binding; its initial value may be computed at runtime. |
-| `func:f = int32() never fails { pass 7i32; };` | A function returning a successful Result<int32>; never fails declares that it does not return an error. |
+| `fixed int64:n = argv.len;` | A write-once binding; its initial value may be computed at runtime. To try it in the quick start's `main`, rename `_~argv` to `argv`: a `_~` parameter can't be read (`NITPICK-TYPE-007`). |
+| `func:f = int32() never fails { pass 7i32; };` | A function returning a successful `Result<int32>`; `never fails` declares that it does not return an error. |
 | `f()` | Call a function with no arguments, inside an expression. As a statement, an unused result needs a keyword: `drop g();` for a `never fails` call returning `NIL`, `discard(raw f());` for a value, `note() ?\| NIL;` (or `relay` or `?!`) for a fallible call returning `NIL`, and `discard(find(false) ?\| 12i32);` for a fallible call's value. A fallible call that returns a value can't stand alone behind `relay`, `?\|` or `?!` (`NITPICK-TYPE-039`). |
 | `..*int32[]:xs; sum(1i32, 2i32)` | A variadic parameter collects arguments into a slice. |
 | `sum(..^xs)` | Spread a slice into variadic arguments. |
 | `7i32 => int64; 257i32 =>! uint8` | A widening cast and a truncating cast. |
 | `int32:_~arg` | A discarded parameter; reading it in the body is a compile error. |
-| `async func:later = int32() { pass 7i32; }; await later() ?\| 12i32` | Declare an async function; await its Result and handle it. `await` works only inside another `async func`, such as `async func:main`; elsewhere it's refused (`NITPICK-TYPE-043`). |
-| `a[0i64...2i64]` | Slice containing the first two array elements. |
-| `a[0i64]` | Index the first array element. |
+| `async func:later = int32() { pass 7i32; }; await later() ?\| 12i32` | Declare an async function; await its Result and handle it. `await` works only inside another `async func`, such as `async func:main`; elsewhere it's refused (`NITPICK-TYPE-043`). Its `failsafe` needs a `DeadlineExceeded` arm. |
+| `a[0i64...2i64]` | Slice containing the first two array elements. Needs an `OutOfBounds` arm. |
+| `a[0i64]` | Index the first array element. Needs an `OutOfBounds` arm, even for an index that is in range. |
 
 ## Operators and precedence
 
@@ -44,6 +44,7 @@ For `./lib/...` imports, save the source beside `lib/` at the compiler clone roo
 Precedence, highest to lowest, from `meta/specs/OP_REFERENCE.md` §0. Result unary associates right. Assignment is a statement.
 Level numbers are the reference's; its level 3 no longer exists.
 Parentheses make grouping explicit.
+`?!` isn't in the reference's table, and in `f() ?! E9 + 1i32` the `+` joins the error side (`NITPICK-TYPE-008`), so write `(f() ?! E9) + 1i32`.
 
 | Level | Operators |
 |---|---|
@@ -64,7 +65,7 @@ Parentheses make grouping explicit.
 | 16 Logical OR | `\|\|` |
 | 17 Null coalescing | `?? ??!` |
 | 18 Conditional / fallback | `is` `?\|` |
-| 19 Assignment | `= += -= *= /= %= &= \|= ^= <<= >>=` |
+| 19 Assignment | `= += -= *= /= %= +%= -%= *%= &= \|= ^= <<= >>=` |
 
 ## Control flow
 
@@ -73,7 +74,7 @@ Parentheses make grouping explicit.
 | `if (flag) { ... } else { ... }` | Selects a branch. |
 | `for (int32:i in 1i32..3i32)` | Inclusive range: 1, 2, 3. |
 | `for (int32:i in 0i32...3i32)` | Half-open range: 0, 1, 2. |
-| `for (int32:v in a)` | Walk an array, a slice or an `Iterator` value. `v` is a copy of each `int32` element; an owning element, such as a `string`, is lent, and assigning to `v` is refused (`NITPICK-TYPE-085`). |
+| `for (int32:v in a)` | Walk an array, a slice or an `Iterator` value. `v` is a copy of each `int32` element; an owning element, such as a `string`, is lent, and assigning to `v` is refused (`NITPICK-TYPE-085`). A walk uses up an `Iterator`'s position, so a second `for` over it runs no trips. |
 | `while (x < 3i32) decreases 3i32 - x { x += 1i32; }` | Loop while the condition holds. Every `while` says why it ends: `decreases E`, a plain integer (`intN` or `uintN`, not `tbb`) that gets smaller on every trip and never goes below zero (checked on every trip; your failsafe needs a DecreasesViolated arm), or `unbounded`. With neither, or with both, it's refused (`NITPICK-TYPE-072`). |
 | `while (more && (left > 0i64)) decreases left { ...; left = left - 1i64; }` | Try something at most a fixed number of times. The tries left are the measure and part of the condition, so running out ends the loop normally, and the code after it decides what giving up means. |
 | `while (true) unbounded { ... }` | A loop that may never end, such as an event loop or reading to the end of input. Give the reason in a comment on the line above. The loop is left by `break`, `pass` or `exit`, or ends when its condition turns false. |
@@ -93,8 +94,8 @@ Parentheses make grouping explicit.
 | `Result<int32>:r = find(true); if (r.is_error) { ... r.err ... } else { ... r.value ... }` | Test for an error, then read `.err` in the branch where it's true and `.value` in the other. A read the test doesn't guard is refused (`NITPICK-TAINT-001`). |
 | `fail MissingItem; r.err` | Fail with a named error; r.err reads the error of a failed Result, in the branch where r.is_error is true. |
 | `find(false) ?\| 12i32` | Fallback value 12. |
-| `relay find(present); _^ find(present)` | Yield the successful value, or return the same error to the caller. |
-| `raw answer(0i32); _! answer(0i32)` | Take the value from a never fails Result; long and short spellings. |
+| `int32:a = relay find(present); int32:b = _^ find(present);` | Yield the successful value, or return the same error to the caller. |
+| `int32:a = raw answer(0i32); int32:b = _! answer(0i32);` | Take the value from a call to a `never fails` function; long and short spellings. It takes the call itself: `raw r` on a saved `Result` is refused (`NITPICK-TYPE-042`). |
 | `drop note(); _? note();` | Discard a never fails NIL result; long and short spellings. |
 | `discard(raw answer(0i32)); _~ raw f(0i32);` | Explicitly discard a value. |
 | `int32?:n = NIL; n == NIL` | An optional with no value; compare with NIL to test for absence. |
@@ -116,7 +117,7 @@ Parentheses make grouping explicit.
 | `tbb8, tbb16, tbb32, tbb64, tbb128, tbb256` | Twisted balanced binary numeric types. |
 | `char8, char16, char32` | Character types. |
 | `tryte:n = 29524;` | Ternary and nonary integer types. `trit` is one balanced-ternary digit (−1 to 1) and `tryte` ten of them; `nit` is one balanced-nonary digit (−4 to 4) and `nyte` five of them. `tryte` and `nyte` both hold −29524 to 29524. See [ternary and nonary numbers](12_TERNARY_NONARY.md). |
-| `string:s = "hello"; s.len; cstring:c = "hello";` | A string with a length field, and a C-compatible string. |
+| `string:s = "hello"; int64:n = s.len; cstring:c = "hello";` | A string with a length field, and a C-compatible string. |
 | `Duration:d = raw duration_ms(3i64); raw duration_secs(2i64)` | Construct durations from milliseconds or seconds; .ns is the duration in nanoseconds. |
 | `bool` | The type of true and false. |
 | `Result<T>` | A success value or an error; test .is_error in an `if`, then read .value where it's false and .err where it's true. |
@@ -141,7 +142,7 @@ Parentheses make grouping explicit.
 | `0FFhexu8; 0DEADBEEFhexu64; 0FFhex` | Hexadecimal: 255, 3735928559, 255. Start with a decimal digit and use a base suffix. |
 | `1010_1010binu8; 1111binu16; 1010binu8` | Binary: 170, 15, 10. |
 | `755octu16; 0755octu32` | Octal: both are 493. |
-| `1T01tri; 1T01t` | Long and short balanced-ternary suffixes: both are 19 (`ter` is accepted too). |
+| `1T01tri; 1T01t` | Long and short balanced-ternary suffixes: both are 19 (`ter` is accepted too). Here and in the next row the suffix sets the base, not the type, so give the type where it's used, as in `tryte:v = 1T01tri;` (with nothing to say it, `NITPICK-TYPE-001`). |
 | `1A2non; 1A2n` | Long and short balanced-nonary suffixes: both are 74. |
 | `0Ttri; 0T1t` | Balanced-ternary digits: `1`, `0`, `T` (= −1). Each place is worth 3× the one to its right, so `1T01` = 27 − 9 + 0 + 1 = 19. These two are −1 and −2, with no minus sign: a leading `T` makes the number negative. A literal must start with a numeral, so write `0T…`, never `T…` (`Ttri` alone is a name). |
 | `0Dnon; 0A4n` | Balanced-nonary digits: `4` down to `0`, then `A`, `B`, `C`, `D` for −1 to −4. Each place is worth 9× the one to its right, so `1A2` = 81 − 9 + 2 = 74. These two are −4 and −5. The leading-`0` rule above applies here too: `Dnon` alone is a name. |
@@ -180,9 +181,9 @@ Parentheses make grouping explicit.
 
 | Example | Meaning |
 |---|---|
-| `List<int32>:xs = raw list_init::<int32>(4i64);` | A list with an element type and initial capacity. May need IntOverflow and LimitViolated. |
+| `List<int32>:xs = raw list_init::<int32>(4i64);` | A list with an element type and initial capacity. Needs IntOverflow and LimitViolated arms. |
 | `arena<int64>:a = arena_make(4i64); arena<int64>->:p = @a;` | An arena and its address; create it with an element type and capacity. May need StaleHandle. |
-| `shared_arena<int64>:a = shared_arena_make(4i64); a.destroy();` | A shared arena with an element type and capacity. Release it with `a.destroy();`: one never destroyed is a leak, and the program reaches `failsafe` with WildLeak at exit. May need StaleHandle. |
+| `shared_arena<int64>:a = shared_arena_make(4i64); a.destroy();` | A shared arena with an element type and capacity. Release it with `a.destroy();`: one never destroyed is a leak, and a program that exits with status 0 reaches `failsafe` with WildLeak instead. May need StaleHandle. |
 | `Handle<int64>:h = a.alloc(7i64);` | On a shared arena `a`: stores the value once and returns its handle. A plain `arena`'s `a.alloc()` takes no argument. May need StaleHandle. |
 | `atomic<int32>:at = 0i32;` then `.load()`, `.store(v)`, `.swap(v)`, `.fetch_add(v)`, `.fetch_sub(v)`, `.compare_exchange(old, new)` | An atomic scalar, created from a plain value, and its read, write, exchange and arithmetic operations. |
 | `wild int8->:p = alloc(8i64); dalloc(p);` | Allocate a byte block, hold its wild pointer, then release it. |

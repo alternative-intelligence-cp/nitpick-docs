@@ -170,10 +170,10 @@ func:failsafe = int32(Error:e) {
 ```
 
 Each `use` path is relative to `gui_bridge_poc.npk`: `../../../nitpick/lib/nbridge.npk` reaches the compiler clone's `lib/nbridge.npk`.
-The C signature table and the `extern` declarations list the same three methods in the same order.
+The C signature table (`CANON`) and the `extern` declarations list the same three methods in the same order. Each C entry is the method as `name=ret(params)`, leaving out the first `Bridge->` and the last `Duration` parameter, and its place in the table, counting from 0, is the method's `kernel_id`. A table that differs gives a different interface hash, and the handshake fails.
 In this example, `ping(42)` returns 43, `render_ppm(400, 300, 255)` returns 120000, and `filter_image` returns 920 for the four bytes shown.
 The C driver writes `canvas_output.ppm` in the working directory, with a 400 by 300 image.
-`move(br) ?! E9` takes the Bridge from the spawn result; `bridge_close` and `bridge_reap` finish this example's driver session.
+`move(br) ?! E9` takes the Bridge from the spawn result; `bridge_close` ends the driver session and releases it; `bridge_reap` is the backstop, which releases what is left if the close didn't finish and does nothing after one that did.
 A Bridge's `shm` field is a `Shm`, which owns its storage and is move-only: copying it (`Shm:s = b.shm;`) is refused (`NITPICK-TYPE-046`).
 
 ## Build and run

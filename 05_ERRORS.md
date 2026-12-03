@@ -12,11 +12,12 @@ The first example is a complete program, and the later ones are pieces to put in
 ```sh
 npkbuild err_result
 ./err_result
+echo $?
 ```
 
 The first program is shown in full. The later sections show the functions they add, which go where the first program has `half` and `twice`, and the lines between `NioW:out = raw nio_stdout();` and `nio_end(@out) ?! E9;`. Each section says which of `half` and `twice` it keeps, because its lines call them; remove the other. Put both in place in a copy of the first program, and change the `mod:` line and the file name to the section's name.
 
-Every example declares the same three errors, `E9`, `EOdd` and `ENeg`, and ends with the same `failsafe`. Each error that matters here exits with its own status, so you can see which one fired: `EOdd` exits 20, `ENeg` 21, `E9` 9 and `OutOfBounds` 90.
+Every example declares the same three errors, `E9`, `EOdd` and `ENeg`, and ends with the same `failsafe`. Each error that matters here exits with its own status, which `echo $?` prints right after a run, so you can see which one fired: `EOdd` exits 20, `ENeg` 21, `E9` 9 and `OutOfBounds` 90.
 
 ## A function that can fail
 
@@ -115,7 +116,7 @@ Every `nio_line(…) ?! E9` on this page works the same way: if writing to the s
 
 ## Stopping the program yourself with `!!!`
 
-`?!` stops the program when a call fails. Sometimes there is no failing call: your own check finds that the program can't go on. `!!! ENeg;` sends the error you name straight to `failsafe`, the same way `?!` does. Name this one `err_bang`; it keeps `half`:
+`?!` stops the program when a call fails. Sometimes there is no failing call: your own check finds that the program can't go on. `!!! ENeg;` sends the error you name straight to `failsafe`, the same way `?!` does. Name this one `err_bang`; it keeps neither `half` nor `twice`:
 
 ```nitpick
 int32[3]:ages = [30i32, 7i32, -2i32];
@@ -142,10 +143,6 @@ Use `?!` when the failure comes back from a call as a `Result`. Use `!!!` when y
 A function that can fail can hand a failure from a call straight up to its own caller with `relay`. Name this one `err_relay`; it keeps `half` and adds these functions:
 
 ```nitpick
-func:half = int32(int32:x) {
-    if (x % 2i32 != 0i32) { fail EOdd; }
-    pass x / 2i32;
-};
 func:quarter = int32(int32:x) {
     int32:h = relay half(x);
     int32:q = relay half(h);
@@ -175,7 +172,7 @@ if (r.is_error) {
         (*)    { nio_line(@out, "quarter of 6 failed with something else") ?! E9; }
     }
 }
-int32:c = quarter(-4i32) ?| -1i32;
+int32:c = quarter(-4i32) ?| 99i32;
 nio_line(@out, `quarter of -4 is &{c}`) ?! E9;
 
 check_both(3i32) ?| NIL;
@@ -195,12 +192,12 @@ and exits with status 0.
 
 - `relay half(x)` is the value if `half` worked. If it failed, `quarter` stops there and returns that same error to whoever called `quarter`.
 - `relay check(x);` on its own line does the same for a call that returns no value. `check_both(3i32)` fails at the second check (`-2` is negative), and `main` lets it go with `?| NIL`.
-- A `Result` can also be kept and looked at: `r.is_error` says whether it failed, and `pick (r.err)` chooses by which error it was. A `pick` over an error needs a `(*)` arm for the rest.
+- A `Result` can also be kept and looked at: `r.is_error` says whether it failed, and `pick (r.err)` chooses by which error it was. A `pick` over an error needs a `(*)` arm for the rest. Read `r.err` only where `r.is_error` has been tested, as here: an unguarded `pick (r.err)` is refused (`NITPICK-TAINT-001`), and so is `raw r` (`NITPICK-TYPE-042`).
 - `relay` needs an enclosing function that can fail. In `main` and in `failsafe` it is refused (`NITPICK-TYPE-010`); handle the error there with `?|`, `?!` or a `pick`.
 
 ## Setting a result aside on purpose
 
-The compiler never lets a result disappear without a word. A call on its own line, like `check(5i32);`, is refused (`NITPICK-TYPE-039`). Name this one `err_ignore`; it keeps `half` and `twice` and adds `check` and:
+The compiler never lets a result disappear without a word. A call on its own line, like `check(5i32);`, is refused (`NITPICK-TYPE-039`). Keeping it in a binding, as in `Result<int32>:r = half(4i32);`, counts as using it, even if `r` is never read. Name this one `err_ignore`; it keeps `half` and `twice`, and adds `check` from `err_relay` and:
 
 ```nitpick
 func:note = NIL(NioW->:w, string:s) never fails {
@@ -240,7 +237,7 @@ and exits with status 0. A call standing alone as a statement has four spellings
 | `f() ?! E;` | `f` can fail and returns no value: a failure stops the program as `E` |
 | `relay f();` | inside a function that can fail, and `f` returns no value: a failure goes to the caller |
 
-- `drop` is allowed only on a `never fails` function. `drop check(5i32);` is refused (`NITPICK-TYPE-042`).
+- Outside `async` code, `drop` is allowed only on a `never fails` function. `drop check(5i32);` is refused (`NITPICK-TYPE-042`).
 - To throw away a value, wrap the expression that gives it in `discard(…)`: `discard(raw twice(4i32))` for a call that can't fail, `discard(half(9i32) ?| 0i32)` for one that can.
 
 ## Declaring your own errors
@@ -257,9 +254,9 @@ That is all a declaration needs. `fail EOdd;` returns it from a function, and `?
 
 Every program has exactly one `failsafe` function, and every trap ends there. It takes the error, `pick`s on it, and exits with a positive status. The compiler checks three things:
 
-- **Every error that can reach it is named.** The compiler works out which errors this program can stop with: every error at a `fail`, `?!` or `!!!`, the errors of the operations the program uses (overflow, division by zero, an index past the end, …), the errors the libraries it imports can raise, and six that every program can meet: `Unreachable`, `HeapOom`, `HeapBadRequest`, `WildLeak`, `StackExhausted` and `MachineFault`. The count covers code that nothing calls, too. Leave one out and the program is refused, `NITPICK-REACH-002`, with one line per missing name, such as "`failsafe` does not name `err_result.EOdd`, which can reach it". Add an arm for each name it lists. Naming an error that can't reach it is fine.
+- **Every error that can reach it is named.** The compiler works out which errors this program can stop with: every error at a `fail`, `?!`, `??!` or `!!!`, the errors of the operations the program uses (overflow, division by zero, an index past the end, …), the errors the libraries it imports can raise, and six that every program can meet: `Unreachable`, `HeapOom`, `HeapBadRequest`, `WildLeak`, `StackExhausted` and `MachineFault`. The count covers code that nothing calls, too. Leave one out and the program is refused, `NITPICK-REACH-002`, with one line per missing name, such as "`failsafe` does not name `err_result.EOdd`, which can reach it". Add an arm for each name it lists; one arm can name several, as in `(EOdd, ENeg) { exit 20i32; }`. Naming an error that can't reach it is fine.
 - **The `pick` also has a `(*)` arm**, because a `pick` must cover every value (`NITPICK-PICK-003` without it). `(*)` doesn't count as naming anything: an error that can reach `failsafe` still needs its own arm.
-- **The exit status is positive.** 0 means success to the operating system, so a `failsafe` whose exit status is written as 0 or less is refused (`NITPICK-REACH-004`). A status that is worked out while the program runs is checked then: if it is 0 or less, the program exits with status 70. A program with no `failsafe` is refused too (`NITPICK-REACH-003`).
+- **The exit status is positive.** 0 means success to the operating system, so a `failsafe` whose exit status is written as 0 or less is refused (`NITPICK-REACH-004`). A status that is worked out while the program runs is checked then: if it is 0 or less, the program exits with status 70. So does a trap inside `failsafe` itself, such as a failing `?!` there: `failsafe` doesn't run again. A program with no `failsafe` is refused too (`NITPICK-REACH-003`).
 
 The point of the first rule is that a new way to fail can't slip in quietly: add a `fail ENew;` anywhere, and the program doesn't build until `failsafe` says what to do about `ENew`.
 
@@ -363,7 +360,7 @@ a[1] is 20
 a[2] is 30
 ```
 
-and exits with status 90. `decreases 4i64 - i` is the loop's promise that `4i64 - i` gets smaller on every trip, so the loop must end; the [control flow page](06_CONTROL.md) explains it. The array has three elements, so `a[3]` stops the program with `OutOfBounds`. Overflow (`IntOverflow`) and division by zero (`DivByZero`) work the same way; the [numbers page](04_NUMBERS.md) shows them. These are traps like `?!`: no `defer` runs, and `failsafe` picks the status.
+and exits with status 90. `decreases 4i64 - i` is the loop's promise that `4i64 - i` gets smaller on every trip, so the loop must end; the [control flow page](06_CONTROL.md) explains it. The array has three elements, so `a[3]` stops the program with `OutOfBounds`. Overflow (`IntOverflow`) and division by zero (`DivByZero`) work the same way when the values are known only as the program runs; with constants, such as `1i32 / 0i32`, the program is refused when it's compiled. The [numbers page](04_NUMBERS.md) shows both. These are traps like `?!`: no `defer` runs, and `failsafe` picks the status.
 
 ## In short
 
