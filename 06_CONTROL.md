@@ -18,7 +18,7 @@ The first program is shown in full. Later sections show only the lines between `
 
 Every example ends with the same `failsafe`. When a program stops early, its exit status tells you why: `91` means a loop broke its `decreases` promise (below), `9` that writing to the screen failed.
 
-One thing about layout first: a control-flow block has no `;` after its closing brace. Only declarations, such as a function's `};`, end with one.
+One thing about layout first: a control-flow block has no `;` after its closing brace. A `;` there ends the declaration or assignment the block sits in, such as a function's `};`.
 
 ## Choosing with `if`
 
@@ -97,8 +97,8 @@ for (int32:n in ns) {
         (1i32, 2i32)    { nio_line(@out, `&{n}: one or two`) ?! E9; },
         (3i32..5i32)    { nio_line(@out, `&{n}: three to five`) ?! E9; },
         (6i32...10i32)  { nio_line(@out, `&{n}: six to nine`) ?! E9; },
-        (*) where (n % 2i32 == 0i32) { nio_line(@out, `&{n}: an even number, ten or more`) ?! E9; },
-        (*)             { nio_line(@out, `&{n}: an odd number, ten or more`) ?! E9; }
+        (*) where (n % 2i32 == 0i32) { nio_line(@out, `&{n}: some other even number`) ?! E9; },
+        (*)             { nio_line(@out, `&{n}: some other odd number`) ?! E9; }
     }
 }
 ```
@@ -110,8 +110,8 @@ It prints:
 2: one or two
 4: three to five
 7: six to nine
-12: an even number, ten or more
-15: an odd number, ten or more
+12: some other even number
+15: some other odd number
 ```
 
 - Each arm's pattern is in parentheses, and arms are separated by commas.
@@ -189,7 +189,7 @@ still going
 - Only arms without a `where` guard count toward covering: an arm `(Light.Red) where (…)` still leaves Red uncovered (`NITPICK-PICK-001`). A `pick` over a `tbb` value needs an arm for `ERR` as well, written `ERR: { … },`, which `(*)` doesn't stand in for (`NITPICK-PICK-002`).
 - A `pick` can also be a value. Each arm hands its value out with `give`, as `seconds` and `name` do. Note the `;` after this `pick`'s closing brace: it ends the declaration `int32:s = …;`.
 
-### Running the next arm too with `fall`
+### Running a later arm too with `fall`
 
 Arms never fall through by accident, but one can ask to. Name this one `ctl_fall`:
 
@@ -213,7 +213,7 @@ It prints:
 3: other
 ```
 
-`fall second;` runs the body of the arm labelled `second:` without checking its pattern. The target must be a later arm of the same `pick`; a `fall` to the same or an earlier arm would make a hidden loop and is refused (`NITPICK-TYPE-111`). The target's pattern can't bind a name (a pattern that takes a value out of an enum, as on the [structs and enums page](07_STRUCTS_ENUMS.md)), because `fall` skips the match that would give the name its value (`NITPICK-TYPE-090`).
+`fall second;` runs the body of the arm labelled `second:` without checking its pattern or its guard. The target can be any later arm of the same `pick`, even past other arms; a `fall` to the same or an earlier arm could make a hidden loop and is refused (`NITPICK-TYPE-111`). The target's pattern can't bind a name (a pattern that takes a value out of an enum, as on the [structs and enums page](07_STRUCTS_ENUMS.md)), because `fall` skips the match that would give the name its value (`NITPICK-TYPE-090`).
 
 ## Repeating with `while`
 
@@ -245,7 +245,7 @@ the first square over 50 is 64
 ```
 
 - `decreases x` is a promise: `x` is a whole number that never goes below zero and gets smaller on every trip, so the loop must end. Here `x` goes 100, 33, 11, 3, 1, then 0, and the loop ends.
-- The measure needn't be a counter. It can be any plain integer expression that a contract allows, except `old(…)` and `result`, so a function called in it must be `pure` and `never fails`, and the call is spelled `raw f(…)` (D-221). Otherwise it's refused: `NITPICK-TYPE-060`, or `NITPICK-TYPE-042` when `raw` is put on a function that may fail. In the second loop, `50 - t * t` is 50, 49, 46, 41, 34, 25, 14, then 1 at the top of each trip; when `t` reaches 8, `t * t` is 64, the condition fails, and the loop ends.
+- The measure needn't be a counter. It can be any plain integer expression that a contract allows, except `old(…)` and `result`, so a function called in it must be `pure` and `never fails`. Call your own function as `raw f(…)` and such a builtin bare, as in `decreases string_byte_length(s)` (D-221). Otherwise it's refused: `NITPICK-TYPE-060`, or `NITPICK-TYPE-042` when `raw` is put on a function that may fail. In the second loop, `50 - t * t` is 50, 49, 46, 41, 34, 25, 14, then 1 at the top of each trip; when `t` reaches 8, `t * t` is 64, the condition fails, and the loop ends.
 - When a loop has no such number, write `unbounded` instead, as "A loop that may not end" below explains.
 - A `while` with neither, or with both, is refused (`NITPICK-TYPE-072`).
 
@@ -407,8 +407,9 @@ till(0, 1) ran 0 times
 
 - `till(limit, step)` counts up from 0 and stops before `limit`.
 - `loop(start, limit, step)` counts from `start` toward `limit` and stops before it. It works out the direction from the two bounds: `loop(10i32, 0i32, 4i32)` counts down, though the step is positive.
-- The step is only the size of each jump, so it must be positive. A step written as `0` or a negative number is refused (`NITPICK-TYPE-068`). A step worked out while the program runs is checked when the loop starts: 0 or less sends `BadStep` to `failsafe`. Because you never write the direction, it can't disagree with the bounds.
+- The step is only the size of each jump, so it must be positive. A step written as `0` or a negative number is refused (`NITPICK-TYPE-068`). A step worked out while the program runs is checked when the loop starts: 0 or less sends `BadStep` to `failsafe`. The shared `failsafe` has no arm for it, so add one, such as `(BadStep) { exit 98i32; },`, before you try a computed step (`NITPICK-REACH-002` without it). Because you never write the direction, it can't disagree with the bounds.
 - A `till` whose limit is 0 or less runs no trips.
+- A bound is an integer of at most 64 bits (`NITPICK-TYPE-068` for a wider one), and a value that doesn't fit `$`'s `int64` stops the program with `IntOverflow`. The compiler's `meta/specs/CONTROL_REFERENCE.md` §2.4 has the full rule.
 - Like `for` over a range or an array, these always end, so they need no `decreases`.
 
 ## Knowing whether a loop ran: `when`, `then`, `end`
@@ -455,7 +456,7 @@ started at 5, stopped early at 2: then ran
 
 - Starting at 3, the body ran, so `then` ran. Starting at 0, the condition was false from the start, so `end` ran.
 - A `break` out of the body still counts as having run, so the third loop runs `then`.
-- Both clauses are optional. When both are written and the loop ends by its condition or by a `break`, exactly one of them runs, never both. A `pass` or `exit` in the body leaves before either runs. This saves you a "did it run?" flag of your own.
+- Both clauses are optional. When both are written and the loop ends by its condition or by its own `break`, exactly one of them runs, never both. A `pass` or `exit` in the body, or a `break` or `continue` aimed at an outer loop, leaves before either runs. This saves you a "did it run?" flag of your own.
 - A `when` states `decreases` or `unbounded`, like a `while`.
 - The compiler doesn't follow which clause will run, so a variable given its first value only inside `then` and `end` still counts as unset after the loop, even when both set it (`NITPICK-ASSIGN-001`). Give it a value before the loop.
 
@@ -507,7 +508,7 @@ the scan stopped at 4
 
 - In the first loop, `continue` skips the numbers that aren't multiples of 3, and `break` ends the loop when `i` reaches 15, so 12 is the last number printed.
 - `rows:` labels the outer `for`. `continue rows;` moves on to the next row, and `break rows;` ends both loops at once, when `r * c` is 6.
-- Directly inside a `pick` arm, a bare `break` is refused (`NITPICK-TYPE-110`): an arm ends by itself, and in some other languages a `break` there leaves only the match, so the line could mean something else to the reader. To leave the loop from an arm, label the loop and write `break scan;`, as the last loop does. `continue` is allowed in an arm. A loop written inside the arm is the innermost loop there, so a bare `break` in it is fine and leaves just that loop.
+- Inside a `pick` arm, even within an `if` there, a bare `break` is refused (`NITPICK-TYPE-110`): an arm ends by itself, and in some other languages a `break` there leaves only the match, so the line could mean something else to the reader. To leave the loop from an arm, label the loop and write `break scan;`, as the last loop does. `continue` is allowed in an arm. A loop written inside the arm is the innermost loop there, so a bare `break` in it is fine and leaves just that loop.
 - A `break` or `continue` with no loop around it is refused (`NITPICK-TYPE-109`). An `if` or a `pick` is not a loop.
 
 ## Ending the program with `exit`
@@ -523,7 +524,7 @@ the scan stopped at 4
 | repeat with no such number (an event loop, reading until the input ends) | `while (true) unbounded`, with the reason on the line above |
 | go through every element of an array, or a range of values | `for (T:x in …)` |
 | count from 0 up to a limit | `till(limit, step)` |
-| count between any two bounds, up or down | `loop(start, limit, step)` |
+| count between two bounds, up or down | `loop(start, limit, step)` |
 | know afterwards whether the body ran at all | `when … then … end` |
 
 ## In short
