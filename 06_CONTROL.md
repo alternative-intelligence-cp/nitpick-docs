@@ -268,6 +268,8 @@ trip 0
 
 and exits with status 91. On the second trip `10 - (i / 2)` is still 10, not smaller, so the program stops with `DecreasesViolated` and `failsafe` exits 91. `done` is never printed.
 
+The check lets a measure of 0 through, so a measure that starts at m allows at most m + 1 trips, not m: one at each of m, m − 1, …, 1 and 0. A measure that starts at 4 runs the body 5 times, and if the loop still hasn't ended, the check at the top of the sixth trip stops the program.
+
 ### Trying at most a fixed number of times
 
 A retry loop stops for one of two reasons: the thing it tries works, or it runs out of tries. The tries left are the number that shrinks, so make them the measure, and put them in the condition too. Then running out of tries ends the loop normally, and the code after the loop decides what giving up means. Name this one `ctl_retry`:
@@ -278,6 +280,7 @@ for (int32:w in works_on) {
     int32:tries = 0i32;
     bool:more = true;
     int64:left = 5i64;
+    // at most 5 tries: the retry count the requirement sets
     while (more && (left > 0i64)) decreases left {
         tries += 1i32;
         if (tries == w) { more = false; }
@@ -302,6 +305,8 @@ works on try 8: gave up after 5 tries
 - `more` stays `true` while the tries keep failing, and after the loop it tells the two endings apart. With `w` at 3, the third try works. With `w` at 8, none of the five tries works, so the loop runs out and gives up.
 - Running out of tries isn't an error here. It is a normal way out of the loop, and the `if` after it handles it.
 
+A fixed number like this 5 needs a reason, so write where it comes from in a comment on the line right above the loop, as `ctl_retry` does. It may be a retry count that a requirement sets, as here, the size of something the loop walks, a limit a file format sets, or a bound you've proved. A number with no stated source is a guess: give the loop a measure that really shrinks, or `unbounded` with its reason. Here a correct program can run out of tries, for instance when the other end stays down, so the count goes in the condition and the code after the loop handles giving up. A countdown that is only the measure, which stops the program with `DecreasesViolated` when it runs out, is for a cap that only a bug in the program itself could reach. The compiler's `meta/specs/CONTROL_REFERENCE.md` §2.1 shows both forms.
+
 ### A loop that may not end
 
 Some loops have no such number: an event loop that runs until the program is told to stop, or a loop that reads until the input ends. Write `unbounded` on these, with the reason in a comment on the line above:
@@ -321,11 +326,11 @@ grep -B1 unbounded *.npk
 
 None of this page's programs needs `unbounded`. A runnable example comes on the page where event loops arrive.
 
-Both rules, a retry loop's measure and `unbounded` with its reason, come from decision D-316 in the compiler's `meta/specs/DECISIONS.md`, which explains why.
+Both rules, a retry loop's measure and `unbounded` with its reason, come from decision D-316 in the compiler's `meta/specs/DECISIONS.md`, which explains why. Decision D-378 there adds the rule for a fixed number's source.
 
 ## Walking a range or an array with `for`
 
-`for` goes through a range or the elements of an array, one at a time. (It can also walk a slice, or anything with an `Iterator`; those come on a later page.) Name this one `ctl_for`:
+`for` goes through a range or the elements of an array, one at a time. (It can also walk a slice; slices come on a later page. An `Iterator` is walked with `while`, not `for`, as shown below.) Name this one `ctl_for`:
 
 ```nitpick
 for (int64:i in 1i64..3i64) {
@@ -359,7 +364,21 @@ the prices add up to 27
 - `1i64..3i64` includes 3. `0i64...3i64` stops before 3.
 - There is no C-style `for (int32:i = 0i32; i < 3i32; i += 1i32)`; it is refused. Use a range, or the counted loops below.
 - A range loop's variable is the loop's own counter, so you can't assign to it (`NITPICK-TYPE-108`). Copy it into a variable of your own (`int64:j = i;`) if you need one you can change, or use `while` for a counter that jumps.
-- A `for` needs no `decreases`: a range or an array always ends.
+- A `for` needs no `decreases`: a range, a slice or an array always ends.
+
+### Walking an `Iterator` with `while`
+
+An `Iterator` hands out its items one at a time: each call to its `next` gives the next item, or `NIL` when there are none left. Nothing promises that it ever gives `NIL`, so a `for` over an `Iterator` is refused (`NITPICK-TYPE-117`). Walk it with a `while` whose measure is the count of items it has left. Here `c` is an iterator, and `c.remaining()` is that count, a function that is `pure` and `never fails`:
+
+```nitpick
+while (true) decreases raw c.remaining() {
+    int32?:o = raw c.next();
+    if (o == NIL) { break; }
+    s = s + (o ?? 0i32);
+}
+```
+
+The count is checked at the top of every trip, and a count of 0 passes, so the last trip, at count 0, is the one whose `next` gives `NIL` and leaves by `break`. An iterator with 3 items takes 4 trips, and an empty one takes 1. An iterator whose count doesn't fall stops the program with `DecreasesViolated`. Where an iterator has no such count, give the loop another measure that really shrinks, or `unbounded` with its reason, as "A loop that may not end" above shows. The [generics and traits page](11_GENERICS_TRAITS.md) builds an iterator and walks it this way.
 
 ## Counting with `till` and `loop`
 
@@ -409,7 +428,7 @@ till(0, 1) ran 0 times
 - `loop(start, limit, step)` counts from `start` toward `limit` and stops before it. It works out the direction from the two bounds: `loop(10i32, 0i32, 4i32)` counts down, though the step is positive.
 - The step is only the size of each jump, so it must be positive. A step written as `0` or a negative number is refused (`NITPICK-TYPE-068`). A step worked out while the program runs is checked when the loop starts: 0 or less sends `BadStep` to `failsafe`. The shared `failsafe` has no arm for it, so add one, such as `(BadStep) { exit 98i32; },`, before you try a computed step (`NITPICK-REACH-002` without it). Because you never write the direction, it can't disagree with the bounds.
 - A `till` whose limit is 0 or less runs no trips.
-- A bound is an integer of at most 64 bits (`NITPICK-TYPE-068` for a wider one), and a value that doesn't fit `$`'s `int64` stops the program with `IntOverflow`. The compiler's `meta/specs/CONTROL_REFERENCE.md` §2.4 has the full rule.
+- A bound is an integer of at most 64 bits (`NITPICK-TYPE-068` for a wider one), and a value that doesn't fit `$`'s `int64` stops the program with `IntOverflow`, as does a step whose next value would pass the `int64` edge. So wherever a `till` or `loop` can run, the `failsafe` needs an `(IntOverflow)` arm (`NITPICK-REACH-002` without it); the shared one has it. The compiler's `meta/specs/CONTROL_REFERENCE.md` §2.4 has the full rule.
 - Like `for` over a range or an array, these always end, so they need no `decreases`.
 
 ## Knowing whether a loop ran: `when`, `then`, `end`
@@ -523,6 +542,7 @@ the scan stopped at 4
 | try something at most N times, then give up | `while (more && (left > 0i64)) decreases left`, with `left` counting the tries down |
 | repeat with no such number (an event loop, reading until the input ends) | `while (true) unbounded`, with the reason on the line above |
 | go through every element of an array, or a range of values | `for (T:x in …)` |
+| go through the items of an `Iterator` | `while (true) decreases raw it.remaining()`, as "Walking an `Iterator` with `while`" above shows |
 | count from 0 up to a limit | `till(limit, step)` |
 | count between two bounds, up or down | `loop(start, limit, step)` |
 | know afterwards whether the body ran at all | `when … then … end` |
@@ -532,8 +552,8 @@ the scan stopped at 4
 - `if` takes a `bool` in parentheses; `is (c) : a : b` picks between two values.
 - `pick` runs the first arm that matches: values, lists, `a..b` and `a...b` ranges, `where` guards and `(*)`. It must cover every value, and it never falls through unless you write `fall`.
 - Every `while` and `when` says why it stops, `decreases` or `unbounded`; the `decreases` promise is checked as the program runs.
-- `for` over a range or an array, `till` and `loop` always end; a `for` over an `Iterator` ends when the iterator gives `NIL`, so it's up to the iterator. `$` is the count in `till` and `loop`, and their step is always positive.
+- `for` over a range, a slice or an array, `till` and `loop` always end. An `Iterator` is walked with `while`, its count of items left the measure. `$` is the count in `till` and `loop`, and their step is always positive.
 - `break` and `continue` act on the innermost loop, or on a labelled one.
 - `exit` belongs to `main` and `failsafe` only.
 
-Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 3a45b7c4.
+Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 369603c4.

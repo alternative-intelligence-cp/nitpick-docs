@@ -74,13 +74,14 @@ Parentheses make grouping explicit.
 | `if (flag) { ... } else { ... }` | Selects a branch. |
 | `for (int32:i in 1i32..3i32)` | Inclusive range: 1, 2, 3. |
 | `for (int32:i in 0i32...3i32)` | Half-open range: 0, 1, 2. |
-| `for (int32:v in a)` | Walk an array, a slice or an `Iterator` value. `v` is a copy of each `int32` element; an owning element, such as a `string`, is lent, and assigning to `v` is refused (`NITPICK-TYPE-085`). A walk uses up an `Iterator`'s position, so a second `for` over it runs no trips. |
+| `for (int32:v in a)` | Walk an array or a slice. `v` is a copy of each `int32` element; an owning element, such as a `string`, is lent, and assigning to `v` is refused (`NITPICK-TYPE-085`). A `for` over an `Iterator` is refused (`NITPICK-TYPE-117`); walk it with `while`, as below. |
+| `while (true) decreases raw it.remaining() { int32?:o = raw it.next(); if (o == NIL) { break; } ... }` | Walk an `Iterator`, with a `pure never fails` count of the items it has left as the measure. The count may be 0 at the last trip, the one whose `next` gives `NIL`, so 3 items take 4 trips. |
 | `while (x < 3i32) decreases 3i32 - x { x += 1i32; }` | Loop while the condition holds. Every `while` says why it ends: `decreases E`, a plain integer (`intN` or `uintN`, not `tbb`) that gets smaller on every trip and never goes below zero (checked on every trip; your failsafe needs a DecreasesViolated arm), or `unbounded`. With neither, or with both, it's refused (`NITPICK-TYPE-072`). |
 | `while (more && (left > 0i64)) decreases left { ...; left = left - 1i64; }` | Try something at most a fixed number of times. The tries left are the measure and part of the condition, so running out ends the loop normally, and the code after it decides what giving up means. |
 | `while (true) unbounded { ... }` | A loop that may never end, such as an event loop or reading to the end of input. Give the reason in a comment on the line above. The loop is left by `break`, `pass` or `exit`, or ends when its condition turns false. |
 | `when (k > 0i32) decreases k { ... } then { ... } end { ... }` | A `while` that knows whether its body ran. `then` runs if the body ran at least once, even when it left by its own `break`; `end` runs only if the body never ran. A `pass` or `exit` in the body, or a jump to an outer loop, skips both. Both clauses are optional. Give a binding its value before the loop if you read it after; one first assigned in the clauses is refused (`NITPICK-ASSIGN-001`). |
-| `int64:s = 0i64; till(4i32, 1i32) { s += $; }` | Count up from 0 to just below the limit, by the step: `$` is 0, 1, 2, 3. `$` is always an `int64`. |
-| `loop(0i32, 10i32, 3i32) { ... }` | Count from the start toward the limit, which is left out: 0, 3, 6, 9. |
+| `int64:s = 0i64; till(4i32, 1i32) { s += $; }` | Count up from 0 to just below the limit, by the step: `$` is 0, 1, 2, 3. `$` is always an `int64`. Needs an IntOverflow arm: a step past the `int64` edge traps (`NITPICK-REACH-002` without the arm). |
+| `loop(0i32, 10i32, 3i32) { ... }` | Count from the start toward the limit, which is left out: 0, 3, 6, 9. Needs an IntOverflow arm, as `till` does. |
 | `loop(3i32, 0i32, 1i32) { ... }` | The bounds give the direction: 3, 2, 1. The step is always positive: a zero or negative literal step is refused (`NITPICK-TYPE-068`), and a computed one is checked at run time (BadStep). |
 | `break;` `continue;` | Leave the innermost loop, or skip to its next trip. With no loop open, or a label no open loop has, it's refused (`NITPICK-TYPE-109`). A bare `break` in a `pick` arm, even within an `if` there, is refused (`NITPICK-TYPE-110`); to leave a loop around the `pick`, use a label. A loop written inside the arm can be left with a bare `break`. |
 | `outer: for (...) { for (...) { ... continue outer; ... } }` | Name a loop to continue or leave it from inside another loop: `continue outer;` or `break outer;`. |
@@ -224,6 +225,7 @@ Further reading: `meta/specs/MEMORY_REFERENCE.md` and `meta/specs/VERIFICATION_R
 For types, operators and literals: `meta/specs/TYPE_REFERENCE.md`, `meta/specs/OP_REFERENCE.md` and `meta/specs/LEXICAL_REFERENCE.md`.
 For declarations and calls: `meta/specs/MODULE_REFERENCE.md`, `meta/specs/TRAITS_REFERENCE.md`, `meta/specs/CONTROL_REFERENCE.md` and `meta/specs/BUILTIN_REFERENCE.md`.
 
-Checked against compiler commits 64861f8, 226ebb99 and 3a45b7c4.
+Checked against compiler commits 64861f8, 226ebb99, 3a45b7c4 and 369603c4.
 Walked at 226ebb99 by Muse Wonder (Meta), every step and row in a complete program; re-run, and the rows changed on 2026-11-20 checked, by Nitpick management (Claude).
 Re-walked at 3a45b7c4 by Claude Duet (Opus 5.5) on 2026-11-24, with its fixes checked by Nitpick management (Claude) on 2026-11-29; corrected after reads by Sol and Astra (OpenAI).
+The `for`, `while`, `till` and `loop` rows changed at 369603c4 (landing 177d2h2) were checked by Claude Duet on 2026-12-03.

@@ -313,6 +313,63 @@ three of each have 24 edges
 - The compiler checks a generic body once, against its bounds, and not again for each type it is called with. A mistake in it is reported where you wrote it, not at some later call.
 - No bound gives an operator. In a generic body, `a > b` on two `T` values is refused (`NITPICK-TYPE-008`, "`T` has no ordering: only integers, floats and characters have one"), even with the prelude's `Ord` as a bound. That's why `choose` takes a `bool` to pick with. To compare two `T` values, call a method that the bound declares. For `Ord` that's `a.cmp(b)`, which isn't `never fails`, so `raw a.cmp(b)` is refused (`NITPICK-TYPE-042`). Write `pass relay a.cmp(b);` in a function that can fail, handle its `Result` in the caller, and add a `(TbbErr)` arm to `failsafe`: the compiler asks for it (`NITPICK-REACH-002`) even when only plain integers are compared.
 
+## A trait from the prelude: walking an `Iterator`
+
+The prelude, which every program gets, declares a trait `Iterator` for a type that hands out values one at a time. Its one method, `next`, gives the next value, or `NIL` when there are none left. Name this one `gt_iter`. It adds a counter that hands out 1, 2, 3 and so on up to `last`:
+
+```nitpick
+struct:Counter = {
+    int32:at;
+    int32:last;
+};
+
+impl:Counter:Iterator = {
+    assoc:Item = int32;
+    func:next = int32?(Counter->:self) never fails {
+        if (self.at >= self.last) { pass NIL; }
+        self.at = self.at + 1i32;
+        pass self.at;
+    };
+};
+
+impl:Counter = {
+    func:remaining = int64(Counter->:self) pure never fails {
+        pass (self.last - self.at) => int64;
+    };
+};
+```
+
+and its `main` runs:
+
+```nitpick
+int32[2]:lasts = [3i32, 0i32];
+for (int32:n in lasts) {
+    Counter:c = Counter{ at: 0i32, last: n };
+    int32:s = 0i32;
+    int32:trips = 0i32;
+    while (true) decreases raw c.remaining() {
+        trips += 1i32;
+        int32?:o = raw c.next();
+        if (o == NIL) { break; }
+        s = s + (o ?? 0i32);
+    }
+    nio_line(@out, `counting to &{n}: sum &{s}, trips &{trips}`) ?! E9;
+}
+```
+
+It prints:
+
+```
+counting to 3: sum 6, trips 4
+counting to 0: sum 0, trips 1
+```
+
+- `assoc:Item = int32;` says what kind of value this iterator hands out. `next` gives an `int32?`, an optional `int32`: a value, or `NIL` for none. `o ?? 0i32` is the value, or 0 when it's `NIL`. The [cheat sheet](02_CHEAT_SHEET.md) lists both.
+- `next` takes `Counter->:self`, a pointer to the counter, because it changes `at`. `c.next()` hands it a pointer to `c` itself, so the call moves `c` on. The trait leaves `next` free to fail, and this impl adds `never fails`, so the call takes `raw`.
+- `impl:Counter = { … };`, with no trait named, gives `Counter` a method of its own: `remaining`, the count of values left. It is `pure`, because it changes nothing, and `never fails`, so it can be a loop's measure, as the [control flow page](06_CONTROL.md) explains.
+- A `for` can't walk an `Iterator` (`NITPICK-TYPE-117`). A `for` walks only a range, a slice or an array, and nothing promises that an iterator ever gives `NIL`. A `while` walks it, with `remaining` as its measure.
+- The count is checked at the top of every trip, and 0 passes, so the last trip, at count 0, is the one whose `next` gives `NIL` and leaves by `break`. That's why 3 values take 4 trips and none takes 1. A `remaining` that doesn't fall from one trip to the next stops the program with `DecreasesViolated`.
+
 ## In short
 
 - `func:name<T> = …`, `struct:Name<T> = { … }` and `enum:Name<T> = { … }` take a type parameter `T`. The compiler makes one copy for each type they are used with.
@@ -321,5 +378,6 @@ three of each have 24 edges
 - A `T` can be copied only under the bound `T: Copy`, which every number type has.
 - `trait:Name = { … };` lists methods with `Self`; `impl:Type:Trait = { … };` gives them bodies for one type, once per type, with the trait's signatures; it may add `never fails`, and leave out a method that has a body in the trait.
 - `T: Trait` on a generic function lets its body call the trait's methods, and those of the traits `Trait` itself requires, and nothing else, and refuses a type without the impl at the call.
+- An `Iterator` is walked with `while (true) decreases raw c.remaining()`, calling `next` until it gives `NIL`; a `for` over one is refused.
 
-Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 3a45b7c4.
+Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 369603c4.
