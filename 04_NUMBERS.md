@@ -417,8 +417,8 @@ It prints `f is 3000000000.0` and exits with status 5.
 - **Float literals:** a literal is the nearest value of its type to the number written, ties going to the even neighbour. A literal that rounds to infinity, or a nonzero one that rounds to zero, is refused (`NITPICK-TYPE-031`). `3.4028235e38f32`, a little over the largest `flt32`, rounds down to it and is kept, and so is one in the subnormal range, such as `1.0e-40f32`.
 - **Float arithmetic:** IEEE 754, each result rounded to the nearest float.
 - **Float to integer with `=>!`:** toward zero, or `CastRange` when there is no integer answer.
-- **`tfp` arithmetic:** multiplication rounds down; division rounds toward zero; `.floor()` and `.trunc()` do what their names say.
-- **`tfp` to a narrower `tfp` with `=>!`:** rounds down, toward −∞, the same as multiplication: the low bits that don't fit are dropped. So a small negative value becomes the narrower type's smallest negative step, not zero. `(0.0tfp64 - 0.00000762939453125tfp64) =>! tfp32` gives `-0.0000152587890625`, while the same value with a plus sign gives `0.0`.
+- **`tfp` arithmetic:** today, multiplication rounds down, and division and `%` round toward zero (`%` takes the sign of the left operand). These three are still open design questions and may change. `.floor()` and `.trunc()` do what their names say.
+- **`tfp` to a narrower `tfp` with `=>!`:** rounds down, toward −∞: the low bits that don't fit are dropped. So a small negative value becomes the narrower type's smallest negative step, not zero. `(0.0tfp64 - 0.00000762939453125tfp64) =>! tfp32` gives `-0.0000152587890625`, while the same value with a plus sign gives `0.0`. Each narrowing can leave a result up to one step low, so carry the wide type through a calculation and narrow once, at the end.
 - **`tfp` to an integer with `=>!`:** toward zero, like integer `/`. `-1.5` becomes `-1`.
 - **`frac`:** never rounds. Every result is exact or `ERR`.
 - **Integers:** never round and never wrap with `+`, `-` and `*`. Use `+%`, `-%` and `*%` when you want the wrap.
