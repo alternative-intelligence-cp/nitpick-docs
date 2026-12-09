@@ -418,7 +418,7 @@ It prints `f is 3000000000.0` and exits with status 5.
 - **Float arithmetic:** IEEE 754, each result rounded to the nearest float.
 - **Float to integer with `=>!`:** toward zero, or `CastRange` when there is no integer answer.
 - **`tfp` arithmetic:** today, multiplication rounds down, and division and `%` round toward zero (`%` takes the sign of the left operand). These three are still open design questions and may change. `.floor()` and `.trunc()` do what their names say.
-- **`tfp` to a narrower `tfp` with `=>!`:** rounds down, toward −∞: the low bits that don't fit are dropped. So a small negative value becomes the narrower type's smallest negative step, not zero. `(0.0tfp64 - 0.00000762939453125tfp64) =>! tfp32` gives `-0.0000152587890625`, while the same value with a plus sign gives `0.0`. Each narrowing can leave a result up to one step low, so carry the wide type through a calculation and narrow once, at the end.
+- **`tfp` to a narrower `tfp` with `=>!`:** today it rounds down, toward −∞: the low bits that don't fit are dropped. So `(0.0tfp64 - 0.00000762939453125tfp64) =>! tfp32` gives `-0.0000152587890625`, while the same value with a plus sign gives `0.0`. **This is changing:** narrowing will round to the nearest value, ties to the even one, as `tfp` literals already do, so that repeated narrowing doesn't drift one way. Either way, carry the wide type through a calculation and narrow once, at the end.
 - **`tfp` to an integer with `=>!`:** toward zero, like integer `/`. `-1.5` becomes `-1`.
 - **`frac`:** never rounds. Every result is exact or `ERR`.
 - **Integers:** never round and never wrap with `+`, `-` and `*`. Use `+%`, `-%` and `*%` when you want the wrap.
