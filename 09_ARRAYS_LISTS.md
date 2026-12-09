@@ -125,6 +125,8 @@ day 5: 17
 
 ## An index out of range
 
+> **Known issue (DEF-920):** until a fix lands, use `#size_of` in an array length or constant only on a scalar or on a plain (non-generic) struct declared earlier in the same file; a fix is in progress.
+
 Every index is checked. Name this one `ar_oob`:
 
 ```nitpick
@@ -337,6 +339,7 @@ used_up took a list of 4
 
 - `T[N]` is an array of exactly `N` elements; the length is part of the type, and `.len` gives it.
 - `a[i]` reads or writes an element. Every index is checked, and one out of range stops the program with `OutOfBounds` (status 90 here).
+  **Known issue (DEF-920):** until a fix lands, use `#size_of` in an array length or constant only on a scalar or on a plain (non-generic) struct declared earlier in the same file; a fix is in progress.
 - `for (T:x in a)` gives a copy of each element; count with `while` when you need the index.
 - `List<T>` grows: make it with `list_init::<T>(n)`, add with `drop list_push(@l, v)`, make room with `list_reserve`, and read `l.count`. `l[i]` is checked against `count`.
 - An array of numbers is a value and copies with `=`. A `List` owns its memory, so it is move-only, like a `string`.
