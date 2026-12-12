@@ -16,7 +16,7 @@ npkbuild se_point
 
 The first program is shown in full. Later sections show the declarations they add above `main`, and the lines of `main` between `NioW:out = raw nio_stdout();` and `nio_end(@out) ?! E9;`. Put them in place in a copy of the first program, and change the `mod:` line and the file name to the section's name.
 
-Every example ends with the same `failsafe`. When a program stops early, its exit status tells you why: `8` means a field's rule was broken (below), `9` that writing to the screen failed.
+Every example ends with the same `failsafe`. When a program stops early, its exit status tells you why: `8` means a field's rule was broken (below), `9` that `nio_line` returned an error while writing to the screen.
 
 ## Declaring a struct and making one
 
@@ -81,7 +81,7 @@ q is (1, 2), r is (99, 2)
 - `struct:Point = { … };` declares a new type named `Point`. Each field is written like a binding, type first: `int32:x;`. The declaration ends with `};` like a function's.
 - `Point{ x: 3i32, y: 4i32 }` is a struct literal: the type's name, then a value for each field by name.
 - A literal must give **every** field a value. There is no default, so `Point{ x: 3i32 }` is refused (`NITPICK-TYPE-027`: "this literal does not give it a value"). A name the struct doesn't have, such as `z: 5i32`, is refused too.
-- `p.x` reads a field, and `p.x = 10i32;` writes one. The other assignment forms work on a field as well, as `p.y += 1i32;` shows.
+- `p.x` reads a field, and `p.x = 10i32;` writes one. The other assignment forms work on a field as well, as `p.y += 1i32;` shows. A form that can fail in a new way, such as `p.y /= 2i32;`, needs that error in `failsafe` too, here `DivByZero` and `DivOverflow` (`NITPICK-REACH-002` without them; the [errors page](05_ERRORS.md) explains).
 - `Point:r = q;` copies `q`. `r` is a separate value, so changing `r.x` leaves `q` as it was. That holds for a struct whose fields are plain data, like these numbers. (A struct that owns memory, such as one with a `string` field, follows the ownership rules instead, which [page 8](08_STRINGS_MOVES.md) covers.)
 
 A field can itself be a struct; the next section's `Box` holds two `Point`s, and `b.low.x` reads through both.
@@ -198,10 +198,10 @@ and exits with status 8.
 
 - `Rules<int32>:r_percent = { … };` declares a rule about one `int32` value. Inside it, `$` stands for that value, and every clause between the braces must hold.
 - `limit<r_percent> int32:level;` attaches the rule to the field.
-- A rule talks about its own field and nothing else: its clauses mention `$` alone, never another field.
-- The rule is checked after every write to the field: the value in a struct literal, an assignment and a compound assignment like `+=`. The check runs in every build, at -O0 and -O2 alike.
+- A rule talks about its own field and nothing else: `$` is the only field value its clauses can name. A bound can be a module constant, such as `{ $ <= top }` after `fixed int32:top = 4i32;`, but not another field (`NITPICK-RESOLVE-002`).
+- The rule is checked at every write to the field: the value in a struct literal, an assignment and a compound assignment like `+=`. It holds in every build: the check runs at -O0 and -O2 alike, and only a verified build leaves out a check it has proved can't fail.
 - Here `40` and `90` are fine. Adding `20` gives `110`, so the program stops with `LimitViolated`, and `failsafe` exits 8. The last line is never printed.
-- The rule must also hold for `0`. A number field can end up holding that "empty" value without any write that the check sees, so a rule like `{ $ >= 1i32 }` is refused where it is attached (`NITPICK-TYPE-077`). For the same reason a rule can be attached only to an integer, `bool` or `char` field; on a `flt64` field it is refused too.
+- The rule must also hold for `0`. A number field can end up holding that "empty" value without any write that the check sees, so a rule like `{ $ >= 1i32 }` is refused where it is attached (`NITPICK-TYPE-077`). For the same reason a rule can be attached only to a plain integer, `bool`, `char8`, `char16` or `char32` field; on a `flt64` or `tbb8` field it is refused too.
 
 Fields can also be marked `sealed`, so that only the module that declares the struct may write them, or `hidden`, so that only that module may touch them at all. Those belong with modules, and the [modules page](10_MODULES.md#sealed-and-hidden-fields) covers them.
 
@@ -292,7 +292,7 @@ together: 46 cents
 ```
 
 - `enum:Dir = { North; East; South; West; };` declares the type `Dir` with four **variants**. You name one with the type in front: `Dir.North`.
-- `==` compares two values of the same enum when its variants carry no data. An enum whose variants carry data, like the next section's `Shape`, has no built-in `==` (`NITPICK-TYPE-034`); write `#[derive(Eq)]` on the line before its `enum:`, or implement `Eq`, and compare with `a.eq(b) ?| false`.
+- `==` compares two values of the same enum when its variants carry no data. An enum whose variants carry data, like the next section's `Shape`, has no built-in `==` (`NITPICK-TYPE-034`); write `#[derive(Eq)]` on the line before its `enum:`, and compare with `a.eq(b) ?| false`. That works for `Shape`; where a variant carries something with no `==` of its own, such as an array, the derive is refused (`NITPICK-DERIVE-006`), and you implement `Eq` yourself (the [generics and traits page](11_GENERICS_TRAITS.md) shows how).
 - `pick` is how you act on an enum. `turn_right` and `name` use `pick` as a value: each arm hands its result out with `give`, as on the control flow page.
 - Behind each variant is a whole number, its **tag**, and `=>! int32` reads it as a number. `Dir` gives no numbers, so its tags are the positions, 0, 1, 2 and 3. `Coin` gives its own instead: `Penny = 1i32;`, and the loop adds them up.
 - An enum gives every variant a value or none of them, and a variant that carries data can't have one. A mix such as `{ Ok = 200i32; NotFound; }` is refused (`NITPICK-TYPE-093`), because a reader could easily guess the wrong number for `NotFound`. The same code refuses a value that is not a plain number written out, such as `-3i32`, a value too big for the tag's type, `int32`, and two variants with the same value.
@@ -354,7 +354,7 @@ a dot
 
 - `Square(int64);` says that a `Square` carries one `int64`; `Rect(int64, int64);` carries two; `Dot;` carries nothing. A `Shape` is exactly one of the three, together with that variant's data.
 - `Shape.Rect(2i64, 5i64)` makes a value, much as a function call would.
-- The only way to reach the data is through `pick`. An arm such as `(Shape.Rect(w, h))` matches a `Rect` and gives its two values the names `w` and `h` for that arm. You can only read the data of the variant the value actually holds.
+- The only way to reach the data is through `pick`. An arm such as `(Shape.Rect(w, h))` matches a `Rect` and gives its two values the read-only names `w` and `h` for that arm: `w = 3i64;` is refused (`NITPICK-TYPE-066`). To change one, copy it into a local first, `int64:wide = w;`. You can only read the data of the variant the value actually holds.
 - Variants of different kinds can sit in one array, because they are all `Shape`s.
 - `has_corners` uses `(*)`, which matches every value the arms before it don't take. Here that is the right answer: anything that isn't a `Dot` has corners.
 
@@ -373,9 +373,9 @@ Structs and enums can also take type parameters, such as an enum that holds a va
 - `struct:Name = { type:field; … };` declares a struct; `Name{ field: value, … }` makes one, and must give every field.
 - `s.field` reads and writes a field. A struct of plain data is copied by `=` and when passed to a function.
 - A `fixed` struct binding can't be changed at all, whole or field by field.
-- `limit<Rules>` on a field checks every write to it, in every build, and stops the program with `LimitViolated` if the rule breaks. The rule goes on an integer, `bool` or `char` field and must allow its empty value: `0` for a number, `false` for a `bool` (`NITPICK-TYPE-077`).
+- `limit<Rules>` on a field holds at every write to it, in every build, and stops the program with `LimitViolated` if the rule breaks. The rule goes on a plain integer, `bool`, `char8`, `char16` or `char32` field and must allow its empty value: `0` for a number, `false` for a `bool` (`NITPICK-TYPE-077`).
 - `enum:Name = { A; B; };` lists the variants; each has a whole-number tag, its position or one you give to every variant.
 - A variant can carry data, `V(type, …)`, and `pick` with `(Name.V(a, …))` is how you read it.
 - A `pick` over an enum must cover every variant, so adding a variant shows you every place that needs it. `(*)` gives that up for the variants it takes.
 
-Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 3a45b7c4.
+Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 2db9ee08.

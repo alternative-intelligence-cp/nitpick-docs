@@ -2,7 +2,7 @@
 
 Drafted by Claude Duet (Opus 5.5); read by Muse Wonder (Meta); corrected after reads by Sol and Astra (OpenAI); sealed/hidden fields added.
 
-Every program so far has been one file of your own, importing only the library's `nio.npk`. This page shows how to split a program into files you write and use code written in another file: a module that exports functions, the ways to import from it, what stays private, how a module passes on what it imported, how structs, `Rules` and errors cross from one file to another, and how a module keeps other files from changing a struct's fields. It ends with two modules that import each other, and two that export the same name.
+Every Nitpick program so far has been one file of your own, importing only library files such as `nio.npk`. This page shows how to split a program into files you write and use code written in another file: a module that exports functions, the ways to import from it, what stays private, how a module passes on what it imported, how structs, `Rules` and errors cross from one file to another, and how a module keeps other files from changing a struct's fields. It ends with two modules that import each other, and two that export the same name.
 Read the [quick start](01_QUICK_START.md) first; this page builds and runs programs the same way. The [errors page](05_ERRORS.md) explains `?! E9`, `raw`, `relay`, `?|` and `failsafe`, and the [structs and enums page](07_STRUCTS_ENUMS.md) explains structs and `limit<…>`.
 
 ## How to run the examples
@@ -119,7 +119,7 @@ There are four ways to write a `use`:
 - `use "./shapes.npk".*;`, the **wildcard** from the first program, imports every `pub` name.
 - `use "./shapes.npk".{area};` is **selective**: it imports the names in the braces and nothing else. Separate several with commas, as in `{area, perimeter}`.
 - `use "./shapes.npk".perimeter;` imports **a single name**. It's the same as the selective form with one name in it, `{perimeter}`.
-- `use "./shapes.npk" as sh;` is an **alias**. It imports no names at all. Instead `sh` stands for the module, and you reach its `pub` functions through it, qualified: `sh.area(5i32, 2i32)`. A type can't be written that way: for a struct such as the later `Grade`, `gr.Grade:g` is refused (`NITPICK-PARSE-001`), so import a type by name or with a wildcard.
+- `use "./shapes.npk" as sh;` is an **alias**. It imports none of the module's names, only `sh`, which stands for the module, and you reach its `pub` functions through it, qualified: `sh.area(5i32, 2i32)`. A type can't be written that way: for a struct such as the later `Grade`, `gr.Grade:g` is refused (`NITPICK-PARSE-001`), so import a type by name or with a wildcard.
 
 Reach for the selective form first. Anyone reading the root sees which file each name comes from, and a name added to the module later can't clash with one of yours, as a wildcard's can (see the last section). The alias is the choice when two modules have names in common, or when the module's name makes the call clearer. Keep the wildcard for a small module you wrote yourself.
 
@@ -183,7 +183,7 @@ a 2 by 3 by 4 box holds 24
 its base has area 6
 ```
 
-`pub use` imports `area` into `solids_pub.npk`, which uses it in `volume`, and also exports it, so a file that imports `solids_pub.npk` gets `area` too.
+`pub use` imports `area` into `solids_pub.npk`, which uses it in `volume`, and also exports it, so a file can import `area` from `solids_pub.npk` too, as this root's wildcard does. Selecting `.{volume}` alone leaves `area` out (`NITPICK-RESOLVE-002`).
 
 ## A struct and a rule from a module
 
@@ -232,7 +232,7 @@ with the bonus: 94 percent
 ```
 
 - `Grade` and `r_pct` are imported by name like the functions, and then used as if they were declared in the root: a `Grade{ … }` literal, a field read, `limit<r_pct>` on a local.
-- The rule travels with the field. `grades.npk` says that `pct` obeys `r_pct`, so every write to `g.pct` in the root is checked, as on the [structs and enums page](07_STRUCTS_ENUMS.md). The second bonus makes it 124, the write is stopped with `LimitViolated`, and the program ends with status 8 before the last line.
+- The rule travels with the field. `grades.npk` says that `pct` obeys `r_pct`, so every write to `g.pct` in the root is checked, as on the [structs and enums page](07_STRUCTS_ENUMS.md). The second bonus sets `pct` to 124, so the check after that write raises `LimitViolated`, and the program ends with status 8 before the last line.
 - Import a type or a rule by name, as here, or with a wildcard.
 
 ## `sealed` and `hidden` fields
@@ -295,7 +295,7 @@ now from 1 to 10, stretched 2 times
 a copy of it is 9 wide
 ```
 
-The last lines use a form of `pick` the earlier pages haven't shown: `(Span { lo, hi })` takes a struct apart by its field names. The arm binds `lo` and `hi` to that value's fields, it may leave fields out (here `moves`), and it always matches.
+The last lines use a form of `pick` the earlier pages haven't shown: `(Span { lo, hi })` takes a struct apart by its field names. The arm binds `lo` and `hi` to that value's fields, read-only (an assignment to one is `NITPICK-TYPE-066`). It may leave fields out, here `moves`, and with no guard it always matches.
 
 - `sealed int32:lo;` puts the qualifier in front of the field. Inside the module that declares `Span`, the qualifiers change nothing: `span` builds a `Span` with a literal, and `stretch` assigns to all three fields.
 - The root reads `s.lo` and `s.hi` like any field, and changes them only by calling `stretch` with the span's address, `@s`.
@@ -376,13 +376,13 @@ It prints:
 (`two_digits` takes character codes: 52 is `4`, 50 is `2`, and 120 is `x`.)
 
 - An error is known by its module and its name together: `NotADigit` from `digits.npk` is `digits.NotADigit`. An error declaration is always public, even without `pub`.
-- The root imports only `reader.npk`, but it can still name `digits.NotADigit` in a `pick` arm: there the qualified name needs no import. Anywhere else it does: `Error:expected = digits.NotADigit;` or `fail digits.NotADigit;` in this root is refused (`NITPICK-RESOLVE-002`, "cannot find `digits`") until the root also has `use "./digits.npk" as digits;`.
+- The root imports only `reader.npk`, but it can still name `digits.NotADigit` in a `pick` arm: there the qualified name needs no import. Anywhere else it does: `Error:expected = digits.NotADigit;` in `main`, or `fail digits.NotADigit;` in one of the root's functions that returns a `Result`, is refused (`NITPICK-RESOLVE-002`, "cannot find `digits`") until the root also has `use "./digits.npk" as digits;`. A `fail` can't go in `main` itself, which returns no `Result` (`NITPICK-TYPE-010`).
 - `?|` gives the default `-1` if `two_digits` fails, and `pick (r.err)` tells the errors apart, as on the [errors page](05_ERRORS.md).
 - The root's `failsafe` must name every error that a `fail` anywhere in the program could send to it, even one from a file two imports away, and even when every call catches it. Here every call catches it, so the arm's `exit 20i32` never runs, but without the `(digits.NotADigit)` arm the root is refused (`NITPICK-REACH-002`, "`failsafe` does not name `digits.NotADigit`, which can reach it"). The message spells the arm to add.
 
 ## Two modules that import each other
 
-Save these two modules. Each imports the other:
+Save these two modules. Each imports the other. They count down to 0, so they are for a number 0 or more: a negative one never reaches 0.
 
 ```nitpick
 mod:ping;
@@ -470,12 +470,12 @@ the outside of a 2 by 3 by 4 box: 52
 ## In short
 
 - Every file starts with `mod:` and its own name. The root holds `main` and `failsafe`; modules hold neither. Build the root, and the compiler follows its imports.
-- `pub` exports a function, struct or `Rules`; anything else without it is private to its file (`NITPICK-RESOLVE-003` when named, unknown through a wildcard). Errors are always public.
+- `pub` exports a function, struct or `Rules`; one without it is private to its file (`NITPICK-RESOLVE-003` when named, unknown through a wildcard). A `pub` struct's fields and its own methods need no `pub` of their own. Errors are always public.
 - Import with `use "./file.npk".{a, b};` first; `.*`, a single `.name` and `as m` (then `m.name`) are the other forms.
 - Imports aren't passed on. A module that should pass a name on imports it with `pub use`.
 - A struct and a `Rules` cross files like functions, and a rule on a field is checked wherever the field is written.
 - A `sealed` field is read anywhere and written only by its struct's module, a literal included (`NITPICK-TYPE-079`); a `hidden` field isn't touched outside it at all (`NITPICK-TYPE-080`).
-- An error is named `module.Name`: in a `pick` arm with no import, anywhere else through an import of its module. The root's `failsafe` must name every error that can reach it.
-- Two modules may import each other. Two imports that bring in different things under one name are refused (importing the same function twice is fine); import one by name and alias the other.
+- An error is named `module.Name`: in a `pick` arm by its own module's name, with no import; anywhere else through an import of its module, by the name the import gives it (`dg.NotADigit` after `use "./digits.npk" as dg;`, while the arm stays `(digits.NotADigit)`). The root's `failsafe` must name every error that can reach it.
+- Two modules may import each other. Two imports that bring in different things under one name are refused (importing the same function twice is fine); import one by name and alias the other. Errors are the exception: two modules' same-named errors may both come in through wildcards, and a `pick` tells them apart by module.
 
-Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 3a45b7c4.
+Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 2db9ee08.

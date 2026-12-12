@@ -18,7 +18,7 @@ The first program is shown in full. Later sections show the declarations they ad
 
 Every example ends with the same `failsafe` as the [structs and enums page](07_STRUCTS_ENUMS.md). Every program on this page exits with status 0.
 
-The types on this page are plain data: numbers and plain structs of numbers. Generics over strings, lists and other types that own memory follow further rules and are left for a later page.
+The types on this page are plain data: numbers, and plain structs and enums built from them. Generics over strings, lists and other types that own memory follow further rules and are left for a later page.
 
 ## One function for several types
 
@@ -77,7 +77,7 @@ with ::<int64> it gave 20
 
 - `func:choose<T: Copy>` declares a **type parameter** `T`, in angle brackets after the function's name. Inside `choose`, `T` stands for whatever type the caller uses; the parameters `a` and `b` and the result are all `T`.
 - The compiler makes one copy of `choose` for each type it is called with: here `int32`, `int64` and `flt64`. The body itself is checked only once, against its bounds, as the section on bounds below explains.
-- `: Copy` is a **bound**, which the section on bounds below explains. This one says that a `T` can be copied, so `pass a;` hands out a copy of `a`. Every number type has it. A struct doesn't unless you give it `Copy`, even one of plain numbers that `=` copies, like the `Point` on the [arrays and lists page](09_ARRAYS_LISTS.md): `choose` with two of them is refused (`NITPICK-TYPE-017`, "`Point` does not implement `Copy`"). Writing `#[derive(Copy)]` on the line before a plain struct's `struct:` gives it `Copy`. Without the bound, `func:choose<T>` is refused (`NITPICK-TYPE-047`, "this parameter was lent, not given"), because `a` and `b` are lent to `choose`, not given, so `pass a;` would hand out something `choose` doesn't own (the [strings and moves page](08_STRINGS_MOVES.md) has the lent and given rules). The body is refused as written, whatever types it is called with. With `T: Copy`, `pass a;` hands out a copy instead.
+- `: Copy` is a **bound**, which the section on bounds below explains. This one says that a `T` can be copied, so `pass a;` hands out a copy of `a`. Every number type has it. A struct doesn't unless you give it `Copy`, even one of plain numbers that `=` copies, like the `Point` on the [arrays and lists page](09_ARRAYS_LISTS.md): `choose` with two of them is refused (`NITPICK-TYPE-017`, "`Point` does not implement `Copy`"). Writing `#[derive(Copy)]` on the line before a plain struct's `struct:` gives it `Copy`, once every struct among its fields has `Copy` too (`NITPICK-TYPE-087` otherwise). Without the bound, `func:choose<T>` is refused (`NITPICK-TYPE-047`, "this parameter was lent, not given"), because `a` and `b` are lent to `choose`, not given, so `pass a;` would hand out something `choose` doesn't own (the [strings and moves page](08_STRINGS_MOVES.md) has the lent and given rules). The body is refused as written, whatever types it is called with. With `T: Copy`, `pass a;` hands out a copy instead.
 - Usually the compiler works `T` out from the arguments, and you write nothing: `choose(true, 3i32, 9i32)` is `choose` at `int32`. Both values must be the same `T`, so `choose(true, 3i32, 9i64)` is refused (`NITPICK-TYPE-007`, "expected `int32`, found `int64`").
 - When the arguments don't settle `T`, write it yourself with the **turbofish**, `::<…>` after the function's name: `choose::<int64>(false, 10, 20)`. The literals `10` and `20` have no suffix, so they take `T`'s type, `int64`. Without the turbofish, `choose(false, 10, 20)` is refused (`NITPICK-TYPE-022`, "`T` cannot be inferred from this call to `choose`; write it with the turbofish").
 - This is why the [arrays and lists page](09_ARRAYS_LISTS.md) writes `list_init::<int64>(4i64)`: the only argument is the room to make, so nothing in the call says what the list holds.
@@ -189,7 +189,7 @@ found a point at (3, 4)
 - `Found.Nowhere` carries nothing to learn `T` from, so it needs a type where it goes: `first_over`'s result type, or the binding's type in `Found<int32>:none = Found.Nowhere;`. Passed straight to the generic `or_else`, as `or_else(Found.Nowhere, 7i32)`, it is refused (`NITPICK-TYPE-022`, "`T` cannot be inferred for `Found.Nowhere`"). Today's compiler refuses `or_else::<int32>(Found.Nowhere, 7i32)` the same way, though the turbofish should settle `T`, so for now give it a binding with its type first, as `none` is here.
 - `pick` takes a `Found` apart as it does any enum with data: `(Found.At(x))` names the value it holds for that arm. A `pick` must still cover every variant, so leaving out the `(Found.Nowhere)` arm is refused (`NITPICK-PICK-001`, "this `pick` does not cover Nowhere"), unless a `(*)` arm takes the rest.
 - `or_else` is a generic function that takes a generic enum: a `Found<T>` for any `T` with the bound `Copy`, which lets its `pick` hand out the `T` it found. A `Found<Point>` can be made and taken apart with `pick`, as `main` does, but `or_else(p, …)` with one is refused (`NITPICK-TYPE-017`, "`Point` does not implement `Copy`, which `or_else`'s parameter `T` requires"), as `choose` with two `Point`s is.
-- The prelude declares no generic enum of its own. `Result<T>`, which every function except `main` and `failsafe` returns, is a built-in struct, not an enum, and the [errors page](05_ERRORS.md) covers it.
+- The prelude declares no generic enum of its own. `Result<T>`, which every function you write returns except `main` and `failsafe`, is a built-in struct, not an enum, and the [errors page](05_ERRORS.md) covers it.
 
 ## Saying what a type can do: traits
 
@@ -310,7 +310,7 @@ three of each have 24 edges
 - `is_large` and `edges` are each written once and called with a `Rect` and with a `Square`. Inside them, `s.area()` and `s.sides()` call the impl of whatever type `T` is.
 - Passing a type that doesn't implement `Shape` is refused at the call (`NITPICK-TYPE-017`, "`Circle` does not implement `Shape`, which `is_large`'s parameter `T` requires").
 - A generic body may use only what its bounds give. If `Rect` also implements a second trait with a method `code`, `s.code()` inside `is_large` is still refused (`NITPICK-TYPE-019`, "`T` has no method `code`; its bounds are `Shape`"), because `is_large` must work for every `Shape`, not just `Rect`. For the same reason a field is out of reach: `s.w` is refused (`NITPICK-TYPE-019`, "`T` has no member `w`").
-- The compiler checks a generic body once, against its bounds, and not again for each type it is called with. A mistake in it is reported where you wrote it, not at some later call.
+- The compiler checks a generic body once, against its bounds, and not again for each type it is called with. A mistake in it is reported where you wrote it, not at some later call. One check waits for the type: a body that fills an array of `T` with zeros, `T[1]:a = [];`, is refused at a call whose type has no zero value, such as page 10's `Span` with its `sealed` fields (`NITPICK-TYPE-118`).
 - No bound gives an operator. In a generic body, `a > b` on two `T` values is refused (`NITPICK-TYPE-008`, "`T` has no ordering: only integers, floats and characters have one"), even with the prelude's `Ord` as a bound. That's why `choose` takes a `bool` to pick with. To compare two `T` values, call a method that the bound declares. For `Ord` that's `a.cmp(b)`, which isn't `never fails`, so `raw a.cmp(b)` is refused (`NITPICK-TYPE-042`). Write `pass relay a.cmp(b);` in a function that can fail, handle its `Result` in the caller, and add a `(TbbErr)` arm to `failsafe`: the compiler asks for it (`NITPICK-REACH-002`) even when only plain integers are compared.
 
 ## A trait from the prelude: walking an `Iterator`
@@ -366,7 +366,7 @@ counting to 0: sum 0, trips 1
 
 - `assoc:Item = int32;` says what kind of value this iterator hands out. `next` gives an `int32?`, an optional `int32`: a value, or `NIL` for none. `o ?? 0i32` is the value, or 0 when it's `NIL`. The [cheat sheet](02_CHEAT_SHEET.md) lists both.
 - `next` takes `Counter->:self`, a pointer to the counter, because it changes `at`. `c.next()` hands it a pointer to `c` itself, so the call moves `c` on. The trait leaves `next` free to fail, and this impl adds `never fails`, so the call takes `raw`.
-- `impl:Counter = { … };`, with no trait named, gives `Counter` a method of its own: `remaining`, the count of values left. It is `pure`, because it changes nothing, and `never fails`, so it can be a loop's measure, as the [control flow page](06_CONTROL.md) explains.
+- `impl:Counter = { … };`, with no trait named, gives `Counter` a method of its own: `remaining`, the count of values left. It counts from `at` up to `last`, so it suits a counter whose `at` starts no higher than `last`; otherwise it starts below 0 and the loop stops with `DecreasesViolated`. It is `pure`, because it changes nothing, and `never fails`, so it can be a loop's measure, as the [control flow page](06_CONTROL.md) explains.
 - A `for` can't walk an `Iterator` (`NITPICK-TYPE-117`). A `for` walks only a range, a slice or an array, and nothing promises that an iterator ever gives `NIL`. A `while` walks it, with `remaining` as its measure.
 - The count is checked at the top of every trip, and 0 passes, so the last trip, at count 0, is the one whose `next` gives `NIL` and leaves by `break`. That's why 3 values take 4 trips and none takes 1. A `remaining` that doesn't fall from one trip to the next stops the program with `DecreasesViolated`.
 
@@ -378,6 +378,6 @@ counting to 0: sum 0, trips 1
 - A `T` can be copied only under the bound `T: Copy`, which every number type has.
 - `trait:Name = { … };` lists methods with `Self`; `impl:Type:Trait = { … };` gives them bodies for one type, once per type, with the trait's signatures; it may add `never fails`, and leave out a method that has a body in the trait.
 - `T: Trait` on a generic function lets its body call the trait's methods, and those of the traits `Trait` itself requires, and nothing else, and refuses a type without the impl at the call.
-- An `Iterator` is walked with `while (true) decreases raw c.remaining()`, calling `next` until it gives `NIL`; a `for` over one is refused.
+- `Counter` is walked with `while (true) decreases raw c.remaining()`, its own count, calling `next` until it gives `NIL`; an `Iterator` with no such method needs a measure of its own. A `for` over one is refused.
 
-Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 369603c4.
+Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 2db9ee08.

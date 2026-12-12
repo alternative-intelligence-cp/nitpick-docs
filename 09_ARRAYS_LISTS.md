@@ -77,9 +77,9 @@ copy starts with 99, temps still with 12
 ```
 
 - `int32[5]` is an array of exactly five `int32`s. The length is part of the type, so `int32[5]` and `int32[4]` are different types.
-- `[12i32, 15i32, …]` is an array literal. It must have as many elements as the type says: `int32[5]:temps = [12i32, 15i32, 9i32, 20i32];` is refused (`NITPICK-TYPE-007`, "expected `int32[5]`, found `int32[4]`").
+- `[12i32, 15i32, …]` is an array literal. One that lists elements must list as many as the type says: `int32[5]:temps = [12i32, 15i32, 9i32, 20i32];` is refused (`NITPICK-TYPE-007`, "expected `int32[5]`, found `int32[4]`"). `[]` alone gives an array of numbers all zero: `int32[5]:zeros = [];`.
 - `temps[0i64]` is the first element and `temps[4i64]` the last. An element is a place: you can read it, assign to it and use `+=` on it.
-- An element has the array's element type, and there is no implicit widening: `temps[2i64] = 11i64;` is refused (`NITPICK-TYPE-007`, "expected `int32`, found `int64`").
+- An element has the array's element type, and no other width converts to it by itself: `temps[2i64] = 11i64;` is refused (`NITPICK-TYPE-007`, "expected `int32`, found `int64`"), and so is `11i16`, though it would fit.
 - `temps.len` is the number of elements, an `int64`.
 - An array of numbers is a value, like a number. `int32[5]:copy = temps;` copies all five elements, so changing `copy` leaves `temps` as it was.
 
@@ -125,8 +125,6 @@ day 5: 17
 
 ## An index out of range
 
-> **Known issue (DEF-920):** until a fix lands, use `#size_of` in an array length or constant only on a scalar or on a plain (non-generic) struct declared earlier in the same file; a fix is in progress.
-
 Every index is checked. Name this one `ar_oob`:
 
 ```nitpick
@@ -153,7 +151,7 @@ Indexes start at 0, and a negative index is out of range just as a too-large one
 
 ## A list that grows: `List<T>`
 
-A `List<int64>` holds a count of `int64`s that isn't fixed in advance, and grows as you add them, as far as memory allows. Name this one `ar_list`:
+A `List<int64>` holds a count of `int64`s that isn't fixed in advance, and grows as you add them, as far as memory and the language's size limits allow. Name this one `ar_list`:
 
 ```nitpick
 List<int64>:scores = raw list_init::<int64>(2i64);
@@ -196,7 +194,7 @@ they add up to 187
 - `scores.count` is the number of elements, an `int64`. You can read it, but only the list's own functions change it: `scores.count = 0i64;` is refused (`NITPICK-TYPE-079`, "`List<int64>.count` is `sealed`").
 - `scores[i]` is an element, as in an array: read it, assign to it, use `+=` on it.
 - `list_reserve(@scores, 10i64)` makes room for 10 more elements at once, so the next 10 pushes don't have to grow the list. `scores.cap` is how many elements fit before it grows again.
-- `scores[0i64...scores.count]` is a view of elements `0` up to `scores.count - 1`, and `for` loops over it as over an array. `for` doesn't take the list itself: `for (int64:s in scores)` is refused (`NITPICK-TYPE-033`, "`List<int64>` is not iterable"). While the view is in use, the list itself can't be written: `drop list_push(@scores, s);` in the loop's body is refused (`NITPICK-BORROW-015`, "this write-capable access of `scores.items[…]` conflicts with the view of `scores[…]`"), and so is `scores[0i64] = s;`. Collect what you want to add, and add it after the loop. A view you give a name, such as `int64[]:v = scores[0i64...scores.count];`, can be written through, `v[0i64] += 5i64;`, and that changes the list's element. The name holds the view until its block ends, and until then `scores` itself can't be written (`NITPICK-BORROW-015`), so give `v` an inner block `{ … }` of its own.
+- `scores[0i64...scores.count]` is a view of elements `0` up to `scores.count - 1`, and `for` loops over it as over an array. `for` doesn't take the list itself: `for (int64:s in scores)` is refused (`NITPICK-TYPE-033`, "`List<int64>` is not iterable"). While the view is in use, the list itself can't be written: `drop list_push(@scores, s);` in the loop's body is refused (`NITPICK-BORROW-015`, "this write-capable access of `scores.items[…]` conflicts with the view of `scores[…]`"), and so is `scores[0i64] = s;`. Collect what you want to add, and add it after the loop. A view you give a name, such as `int64[]:v = scores[0i64...scores.count];`, can be written through, `v[0i64] += 5i64;`, and that changes the list's element. The name holds the view until its block ends, and until then `scores` itself can't be written (`NITPICK-BORROW-015`), so give `v` an inner block `{ … }` of its own. These views cover every element; a view of part of the list with constant bounds, such as `scores[0i64...1i64]`, leaves the elements outside it writable, though `list_push` is still refused while it is in use.
 
 A list's index is checked against `count`, not against its room. Name this one `ar_list_oob`:
 
@@ -216,7 +214,7 @@ l[1] is 8
 
 and exits with status 90. The list has room for 4 but holds 2, so `l[2]` is out of range, as `a[3]` was above.
 
-A list owns the block of memory its elements live in, as a `string` owns its text, so it follows the rules on the [strings and moves page](08_STRINGS_MOVES.md). It is freed when its binding's block ends (an `exit`, as at the end of `main` here, frees nothing: the operating system takes the memory back), and `=` doesn't copy it: `List<int64>:backup = scores;` is refused (`NITPICK-TYPE-046`, "`List<int64>` owns storage that is released at scope exit, so it is move-only"). Hand it over with `move(...)` instead, as the last section does.
+A list owns the block of memory its elements live in, as a `string` owns its text, so it follows the rules on the [strings and moves page](08_STRINGS_MOVES.md). It is freed when its binding's block ends (an `exit`, as at the end of `main` here, frees nothing: the operating system takes the memory back), and `=` doesn't copy it: `List<int64>:backup = scores;` is refused (`NITPICK-TYPE-046`, "`List<int64>` owns storage that is released at scope exit, so it is move-only"). Nor does a list have a `.clone()` as a string does (`NITPICK-TYPE-019`). Hand it over with `move(...)` instead, as the last section does.
 
 ## Plain structs as elements
 
@@ -339,10 +337,9 @@ used_up took a list of 4
 
 - `T[N]` is an array of exactly `N` elements; the length is part of the type, and `.len` gives it.
 - `a[i]` reads or writes an element. Every index is checked, and one out of range stops the program with `OutOfBounds` (status 90 here).
-  **Known issue (DEF-920):** until a fix lands, use `#size_of` in an array length or constant only on a scalar or on a plain (non-generic) struct declared earlier in the same file; a fix is in progress.
 - `for (T:x in a)` gives a copy of each element; count with `while` when you need the index.
-- `List<T>` grows: make it with `list_init::<T>(n)`, add with `drop list_push(@l, v)`, make room with `list_reserve`, and read `l.count`. `l[i]` is checked against `count`.
+- `List<T>` grows: make it with `raw list_init::<T>(n)`, `n` an `int64`, add with `drop list_push(@l, v)`, make room with `drop list_reserve(@l, n)`, and read `l.count`. `l[i]` is checked against `count`.
 - An array of numbers is a value and copies with `=`. A `List` owns its memory, so it is move-only, like a `string`.
 - A function gets a copy of an array, a lent read-only list, the address of a list it may change, or, with `move`, the list itself.
 
-Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 3a45b7c4.
+Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 2db9ee08.

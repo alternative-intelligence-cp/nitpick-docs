@@ -87,7 +87,7 @@ the larger of 3 and 9 is 9
 
 ## Matching a value with `pick`
 
-`pick` compares one value against a list of arms and runs the first arm that matches. Name this one `ctl_pick`:
+`pick` compares one value against a list of arms and runs the first arm that matches. The value can't be a float, a `frac` or an Optional (`NITPICK-TYPE-065`, and `NITPICK-TYPE-052` for a `frac`): compare those with `if`, and reach an Optional's value with `??`. Name this one `ctl_pick`:
 
 ```nitpick
 int32[6]:ns = [0i32, 2i32, 4i32, 7i32, 12i32, 15i32];
@@ -116,7 +116,7 @@ It prints:
 
 - Each arm's pattern is in parentheses, and arms are separated by commas.
 - `(1i32, 2i32)` matches either value.
-- `(3i32..5i32)` is an inclusive range: 3, 4 and 5. `(6i32...10i32)` is exclusive: 6 to 9, not 10. The same two spellings make ranges everywhere in Nitpick.
+- `(3i32..5i32)` is an inclusive range: 3, 4 and 5. `(6i32...10i32)` is exclusive: 6 to 9, not 10. The same two spellings make ranges everywhere in Nitpick. A range takes an arm of its own: `(1i32..3i32, 4i32)` is refused (`NITPICK-PARSE-005`).
 - `where (…)` adds a guard: the arm matches only when the guard also holds. Otherwise the next arm is tried, which is why 15 reaches the last arm.
 - `(*)` matches anything left.
 - Patterns are constants of the value's own type, so `(1i32)` over an `int32`. A value known only while the program runs belongs in a guard.
@@ -186,7 +186,7 @@ still going
 ```
 
 - Every `pick` here names all of `Light`'s variants, or both `bool` values, so none needs `(*)`. Leave out `(Light.Amber)` and the compiler says so: `NITPICK-PICK-001`, "this `pick` does not cover Amber". If someone later adds a variant to `Light`, every `pick` that missed it stops compiling until it is handled.
-- Only arms without a `where` guard count toward covering: an arm `(Light.Red) where (…)` still leaves Red uncovered (`NITPICK-PICK-001`). A `pick` over a `tbb` value needs an arm for `ERR` as well, written `ERR: { … },`, which `(*)` doesn't stand in for (`NITPICK-PICK-002`).
+- Only arms without a `where` guard count toward covering: an arm `(Light.Red) where (…)` still leaves Red uncovered (`NITPICK-PICK-001`). A `pick` over a `tbb` value needs an arm for `ERR` as well, written `ERR: { … },`, which `(*)` doesn't stand in for (`NITPICK-PICK-002`). The `failsafe` then needs a `(TbbErr)` arm too (`NITPICK-REACH-002` without it). The shared one has none, so add `(TbbErr) { exit 6i32; },` before you try it.
 - A `pick` can also be a value. Each arm hands its value out with `give`, as `seconds` and `name` do. Note the `;` after this `pick`'s closing brace: it ends the declaration `int32:s = …;`.
 
 ### Running a later arm too with `fall`
@@ -245,7 +245,7 @@ the first square over 50 is 64
 ```
 
 - `decreases x` is a promise: `x` is a whole number that never goes below zero and gets smaller on every trip, so the loop must end. Here `x` goes 100, 33, 11, 3, 1, then 0, and the loop ends.
-- The measure needn't be a counter. It can be any plain integer expression that a contract allows, except `old(…)` and `result`, so a function called in it must be `pure` and `never fails`. Call your own function as `raw f(…)` and such a builtin bare, as in `decreases string_byte_length(s)` (D-221). Otherwise it's refused: `NITPICK-TYPE-060`, or `NITPICK-TYPE-042` when `raw` is put on a function that may fail. In the second loop, `50 - t * t` is 50, 49, 46, 41, 34, 25, 14, then 1 at the top of each trip; when `t` reaches 8, `t * t` is 64, the condition fails, and the loop ends.
+- The measure needn't be a counter. It can be any plain integer expression that a contract allows, except `old(…)` and `result`, so a function called in it must be `pure` and `never fails`. Call your own function as `raw f(…)` and such a builtin bare, as in `decreases string_byte_length(s)` (D-221). Otherwise it's refused, for example `NITPICK-TYPE-060` for your own function called bare, or `NITPICK-TYPE-042` when `raw` is put on a function that may fail. In the second loop, `50 - t * t` is 50, 49, 46, 41, 34, 25, 14, then 1 at the top of each trip; when `t` reaches 8, `t * t` is 64, the condition fails, and the loop ends.
 - When a loop has no such number, write `unbounded` instead, as "A loop that may not end" below explains.
 - A `while` with neither, or with both, is refused (`NITPICK-TYPE-072`).
 
@@ -268,7 +268,7 @@ trip 0
 
 and exits with status 91. On the second trip `10 - (i / 2)` is still 10, not smaller, so the program stops with `DecreasesViolated` and `failsafe` exits 91. `done` is never printed.
 
-The check lets a measure of 0 through, so a measure that starts at m allows at most m + 1 trips, not m: one at each of m, m − 1, …, 1 and 0. A measure that starts at 4 runs the body 5 times, and if the loop still hasn't ended, the check at the top of the sixth trip stops the program.
+The check lets a measure of 0 through, so a measure that starts at m allows at most m + 1 trips, not m: one at each of m, m − 1, …, 1 and 0. A measure that starts at 4 can run the body 5 times, and if the loop still hasn't ended, the check at the top of the sixth trip stops the program.
 
 ### Trying at most a fixed number of times
 
@@ -368,7 +368,7 @@ the prices add up to 27
 
 ### Walking an `Iterator` with `while`
 
-An `Iterator` hands out its items one at a time: each call to its `next` gives the next item, or `NIL` when there are none left. Nothing promises that it ever gives `NIL`, so a `for` over an `Iterator` is refused (`NITPICK-TYPE-117`). Walk it with a `while` whose measure is the count of items it has left. Here `c` is an iterator, and `c.remaining()` is that count, a function that is `pure` and `never fails`:
+An `Iterator` hands out its items one at a time: each call to its `next` gives the next item, or `NIL` when there are none left. Nothing promises that it ever gives `NIL`, so a `for` over an `Iterator` is refused (`NITPICK-TYPE-117`). Walk it with a `while` whose measure is the count of items it has left. Here `c` is an iterator whose `next` is `never fails`, which `raw c.next()` needs (`NITPICK-TYPE-042` otherwise), and `c.remaining()` is that count, a function that is `pure` and `never fails`:
 
 ```nitpick
 while (true) decreases raw c.remaining() {
@@ -428,7 +428,7 @@ till(0, 1) ran 0 times
 - `loop(start, limit, step)` counts from `start` toward `limit` and stops before it. It works out the direction from the two bounds: `loop(10i32, 0i32, 4i32)` counts down, though the step is positive.
 - The step is only the size of each jump, so it must be positive. A step written as `0` or a negative number is refused (`NITPICK-TYPE-068`). A step worked out while the program runs is checked when the loop starts: 0 or less sends `BadStep` to `failsafe`. The shared `failsafe` has no arm for it, so add one, such as `(BadStep) { exit 98i32; },`, before you try a computed step (`NITPICK-REACH-002` without it). Because you never write the direction, it can't disagree with the bounds.
 - A `till` whose limit is 0 or less runs no trips.
-- A bound is an integer of at most 64 bits (`NITPICK-TYPE-068` for a wider one), and a value that doesn't fit `$`'s `int64` stops the program with `IntOverflow`, as does a step whose next value would pass the `int64` edge. So wherever a `till` or `loop` can run, the `failsafe` needs an `(IntOverflow)` arm (`NITPICK-REACH-002` without it); the shared one has it. The compiler's `meta/specs/CONTROL_REFERENCE.md` §2.4 has the full rule.
+- A bound is an integer or a `tbb` of at most 64 bits (`NITPICK-TYPE-068` for a wider one; a `tbb` bound also needs the `(TbbErr)` arm), and a value that doesn't fit `$`'s `int64` stops the program with `IntOverflow`, as does a step whose next value would pass the `int64` edge. So wherever a `till` or `loop` can run, the `failsafe` needs an `(IntOverflow)` arm (`NITPICK-REACH-002` without it); the shared one has it. The compiler's `meta/specs/CONTROL_REFERENCE.md` §2.4 has the full rule.
 - Like `for` over a range or an array, these always end, so they need no `decreases`.
 
 ## Knowing whether a loop ran: `when`, `then`, `end`
@@ -556,4 +556,4 @@ the scan stopped at 4
 - `break` and `continue` act on the innermost loop, or on a labelled one.
 - `exit` belongs to `main` and `failsafe` only.
 
-Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 369603c4.
+Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 2db9ee08.

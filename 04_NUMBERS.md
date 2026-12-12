@@ -17,7 +17,7 @@ npkbuild num_ints
 The first program is shown in full. The later sections show only the lines between `NioW:out = raw nio_stdout();` and `nio_end(@out) ?! E9;`; put them in place of the first program's lines there, and change the `mod:` line and the file name to the section's name.
 Some sections also add a declaration at module scope, and say so.
 
-The `failsafe` function at the bottom names every error that can reach it. The ones that matter on this page exit with their own status, so you can see which one fired: `IntOverflow` exits 3, `DivByZero` 4, `CastRange` 5 and `TbbErr` 6.
+The `failsafe` function at the bottom names every error that can reach it. The ones that matter on this page exit with their own status, so you can see which one fired: `IntOverflow` exits 3, `DivByZero` 4, `CastRange` 5 and `TbbErr` 6. Type `echo $?` right after a run to see the status.
 
 ## Choosing an integer type
 
@@ -85,7 +85,7 @@ total 9000070000
 and exits with status 0.
 
 - The everyday signed types are `int8`, `int16`, `int32` and `int64`, and the unsigned ones `uint8` to `uint64`; wider ones are covered under "Wide integers" below. Pick one wide enough for every value the number can take; `int32` and `int64` are the usual choices for counts and sizes.
-- On this page every integer literal names its type with a suffix: `100i8`, `200u8`, `9000000000i64`. A literal without one takes its type from where it's used, as in `int32:x = 5;`. A literal's digits must also fit a signed 64-bit number, so a larger value such as `top` above is built with arithmetic (`9223372036854775817u64` is refused, `NITPICK-LEX-004`).
+- On this page every integer literal names its type with a suffix: `100i8`, `200u8`, `9000000000i64`. A literal without one takes its type from where it's used, as in `int32:x = 5;`. A literal's digits must also fit a signed 64-bit number, so a larger value such as `top` above is built with arithmetic (`9223372036854775817u64` is refused, `NITPICK-LEX-004`). The minus sign isn't part of a literal, so `-128i8` is refused (`NITPICK-TYPE-031`): the digits `128` don't fit an `int8`. Write the smallest value as `-127i8 - 1i8`.
 - Two values of different types never mix by themselves. `count + big` is refused (`NITPICK-TYPE-007`), so you write the widening cast `count => int64` and the addition happens in `int64`.
 - A `uint64` prints its full value, also above the largest `int64`.
 - Integer `/` rounds toward zero, so `-7 / 2` is `-3`. The remainder `%` takes the sign of the left operand, so `-7 % 2` is `-1`.
@@ -109,7 +109,7 @@ level is 120
 ```
 
 and exits with status 3: `100 + 20` fits in an `int8`, but `120 + 20` does not, so the second addition sends `IntOverflow` to `failsafe`. The last line never runs.
-The same holds for `+`, `-`, `*` and `+=` at every integer width, signed and unsigned. Dividing by zero is a separate error, `DivByZero`. The divisor below is a variable, because a division by a constant zero is refused when compiling (`NITPICK-TYPE-004`):
+The same holds for `+`, `-`, `*` and `+=` at every integer width, signed and unsigned. Dividing by zero is a separate error, `DivByZero`. The divisor below is a variable. When the compiler can work out both operands, as in `10i32 / 0i32`, it refuses the division instead (`NITPICK-TYPE-004`):
 
 ```nitpick
 int32:total = 10i32;
@@ -280,7 +280,7 @@ nan == nan is false, nan != nan is true
 - Every result is rounded to the nearest float, which is why `0.1 + 0.2` is not quite `0.3`.
 - Float arithmetic never stops the program: dividing by zero gives `inf`, `-inf` or `nan`. A cast to an integer can, as the casts section shows.
 - `nan` is not equal to anything, itself included, and `!=` is true for it.
-- A float prints the shortest digits that read back as the same value. Very large and very small values print with an exponent, as `1e+20` does.
+- A float prints the shortest digits that read back as the same value. Very large and very small values print with an exponent, as `1e+20` does. To write that value in a program, put a digit on each side of the point: `1.0e20f64` (`1e+20` is refused, `NITPICK-LEX-003`).
 - `flt32` keeps about 7 significant digits and `flt64` about 16. Widening `flt32` to `flt64` with `=>` is exact, and shows the binary value a `flt32` really holds.
 - `flt128` only stores and moves values for now. It has no literals and no arithmetic (`NITPICK-TYPE-030`), and converting to or from it doesn't build yet either.
 
@@ -322,13 +322,13 @@ parts of -21/8: -2 -5 8
 
 - A `frac` prints as a mixed number, with the sign once: `-2 5/8` is minus two and five eighths.
 - `.whole`, `.num` and `.denom` read the parts. Both `.whole` and `.num` carry the sign, so the value is the whole part plus the fraction num/denom: -2 + (-5/8) = -21/8.
-- `=>!` to an integer drops the fraction toward zero.
+- `=>!` to an integer drops the fraction toward zero. On `ERR` it sends `TbbErr` to `failsafe`, and a whole part the integer can't hold sends `CastRange`.
 - A result that is not exact, such as a division by zero or a value too large for the width, is `ERR`. Comparing an `ERR` value sends `TbbErr` to `failsafe`, so test with `is_err` first.
 - A `frac` has `+`, `-`, `*`, `/` and the comparisons `<`, `<=`, `>`, `>=`, `==` and `!=`. It has no `<=>` (`NITPICK-TYPE-088`) and no `%` (`NITPICK-TYPE-052`).
 
 ## Fixed point: tfp
 
-The `tfp` types hold a fixed number of binary fraction digits. There are four: `tfp32` has 16 bits of whole number and 16 bits of fraction, `tfp64` has 32 and 32, `tfp128` 64 and 64, and `tfp256` 128 and 128. This page's examples use `tfp32`. Results come out the same on every machine. Like `tbb`, an overflow or a division by zero gives `ERR`, and comparing an `ERR` value sends `TbbErr` to `failsafe`. Unlike `tbb`, a `tfp` has `<` and `>`. Name this one `num_tfp`:
+The `tfp` types hold a fixed number of binary fraction digits. There are four: `tfp32` has 16 bits of whole number and 16 bits of fraction, `tfp64` has 32 and 32, `tfp128` 64 and 64, and `tfp256` 128 and 128. This page's examples use `tfp32`. Results come out the same on every machine. As with `tbb`, an overflow or a division by zero gives `ERR`, and comparing an `ERR` value sends `TbbErr` to `failsafe`. Unlike `tbb`, a `tfp` has `<` and `>`. Name this one `num_tfp`:
 
 ```nitpick
 tfp32:a = 1.5tfp32;
@@ -367,12 +367,12 @@ floor 2.0 -3.0, trunc 2.0 -2.0
 - A literal takes the type as its suffix: `1.5tfp32`, `30000tfp32`.
 - A `tfp` prints its exact value: `1/3` is stored as the nearest step of 1/65536 at or below it, and prints all of that step's digits.
 - Multiplication rounds down, toward minus infinity, which is why `minus_third * third` is `-0.111114501953125`, one step further from zero than `third * third`. Division rounds toward zero.
-- `.floor()` rounds toward minus infinity and `.trunc()` toward zero.
+- `.floor()` rounds toward minus infinity and `.trunc()` toward zero. `-32767.5tfp32` floors to `ERR`, because −32768 is the pattern a `tfp32` keeps for `ERR`.
 - `tfp32 => flt64` is exact for a value that isn't `ERR`; on `ERR` it sends `TbbErr` to `failsafe`, as the casts section says. A `tfp` has no bitwise operators (`NITPICK-TYPE-008`).
 
 ## Casts: `=>` and `=>!`
 
-`=>` is the safe cast. Between the plain integers, `flt32` and `flt64`, and into a `frac`, it is accepted only where every value of the source has the same value in the target, and the compiler refuses it anywhere else, before the program runs (`NITPICK-TYPE-009`): `int64 => int32`, `int32 => uint32`, `flt64 => int32`, `int64 => flt64` and `flt64 => flt32` are all refused. An `int32 => flt64`, as in an example below, is accepted: every `int32` has an exact `flt64` value, but not every `int64` does.
+`=>` is the safe cast. Between the plain integers, `flt32` and `flt64`, and into a `frac`, it is accepted only where every value of the source has the same value in the target, and the compiler refuses it anywhere else, before the program runs (`NITPICK-TYPE-009`): `int64 => int32`, `int32 => uint32`, `flt64 => int32`, `int64 => flt64` and `flt64 => flt32` are all refused. An `int32 => flt64`, as in an example below, is accepted: every `int32` has an exact `flt64` value, but not every `int64` does. Into a `frac` of the same width, a constant whose value fits is accepted, as `1i32 => frac32` is in `num_frac`, but an `int32` variable needs `=>!`, which gives `ERR` where the value doesn't fit.
 Entering a `tbb` with `=>` is checked when the program runs instead: a value the `tbb` can't hold, out of its range or its `ERR` pattern such as `-128` for a `tbb8`, sends `TbbErr` to `failsafe`, and with `=>!` it becomes `ERR`. A cast out of a `tbb` or a `tfp` on an `ERR` value also sends `TbbErr`, under both `=>` and `=>!`.
 `=>!` says that you accept the loss. Name this one `num_casts`:
 
@@ -413,14 +413,14 @@ It prints `f is 3000000000.0` and exits with status 5.
 
 ## Rounding you can rely on
 
-- **Integer `/` and `%`:** the quotient rounds toward zero; the remainder has the sign of the left operand.
+- **Integer `/` and `%`:** the quotient rounds toward zero; the remainder has the sign of the left operand. The one pair with no answer, a signed type's smallest value and −1 (`-128` and `-1` in an `int8`), stops the program with `DivOverflow`, for `%` as well as `/`.
 - **Float literals:** a literal is the nearest value of its type to the number written, ties going to the even neighbour. A literal that rounds to infinity, or a nonzero one that rounds to zero, is refused (`NITPICK-TYPE-031`). `3.4028235e38f32`, a little over the largest `flt32`, rounds down to it and is kept, and so is one in the subnormal range, such as `1.0e-40f32`.
 - **Float arithmetic:** IEEE 754, each result rounded to the nearest float.
 - **Float to integer with `=>!`:** toward zero, or `CastRange` when there is no integer answer.
 - **`tfp` arithmetic:** today, multiplication rounds down, and division and `%` round toward zero (`%` takes the sign of the left operand). These three are still open design questions and may change. `.floor()` and `.trunc()` do what their names say.
-- **`tfp` to a narrower `tfp` with `=>!`:** today it rounds down, toward −∞: the low bits that don't fit are dropped. So `(0.0tfp64 - 0.00000762939453125tfp64) =>! tfp32` gives `-0.0000152587890625`, while the same value with a plus sign gives `0.0`. **This is changing:** narrowing will round to the nearest value, ties to the even one, as `tfp` literals already do, so that repeated narrowing doesn't drift one way. Either way, carry the wide type through a calculation and narrow once, at the end.
+- **`tfp` to a narrower `tfp` with `=>!`:** to the nearest value, ties to the even one (D-386), as `tfp` literals do, so repeated narrowing doesn't drift one way. Half a `tfp32` step, `0.00000762939453125tfp64`, narrows to `0.0` with either sign, and three half steps, `0.00002288818359375tfp64`, narrow to two steps, `0.000030517578125`. A value that rounds past the target's range gives `ERR`. Carry the wide type through a calculation and narrow once, at the end.
 - **`tfp` to an integer with `=>!`:** toward zero, like integer `/`. `-1.5` becomes `-1`.
-- **`frac`:** never rounds. Every result is exact or `ERR`.
+- **`frac` arithmetic:** never rounds. Every result is exact or `ERR`. Leaving the family can: `=>!` to an integer drops the fraction toward zero, and `=>!` to `flt64` rounds to the nearest float, so `1/3` becomes `0.3333333333333333`.
 - **Integers:** never round and never wrap with `+`, `-` and `*`. Use `+%`, `-%` and `*%` when you want the wrap.
 
-Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 3a45b7c4. The two `tfp` conversion lines under "Rounding you can rely on" were checked at compiler commit c75c6e22.
+Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 2db9ee08.

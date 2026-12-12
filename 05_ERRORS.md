@@ -112,7 +112,7 @@ now half of 7
 
 and exits with status 20. `half(8i32)` works, so `?!` gives its value. `half(7i32)` fails, so `?! EOdd` sends the error `EOdd` to `failsafe`, whose `(EOdd)` arm exits 20. The last line never runs. This is called a trap: the program stops at that point and `failsafe` decides the exit status.
 
-Every `nio_line(…) ?! E9` on this page works the same way: if writing to the screen ever failed, the program would stop with `E9`.
+Every `nio_line(…) ?! E9` on this page works the same way: if `nio_line` ever returned an error, the program would stop with `E9`.
 
 ## Stopping the program yourself with `!!!`
 
@@ -193,6 +193,7 @@ and exits with status 0.
 - `relay half(x)` is the value if `half` worked. If it failed, `quarter` stops there and returns that same error to whoever called `quarter`.
 - `relay check(x);` on its own line does the same for a call that returns no value. `check_both(3i32)` fails at the second check (`-2` is negative), and `main` lets it go with `?| NIL`.
 - A `Result` can also be kept and looked at: `r.is_error` says whether it failed, and `pick (r.err)` chooses by which error it was. A `pick` over an error needs a `(*)` arm for the rest. Read `r.err` only where `r.is_error` has been tested, as here: an unguarded `pick (r.err)` is refused (`NITPICK-TAINT-001`), and so is `raw r` (`NITPICK-TYPE-042`).
+- Only an `if` or a `pick` counts as that test, not `&&` or `||`: `if (r.is_error && r.err == EOdd)` is refused (`NITPICK-TAINT-001`). Nest the tests instead: `if (r.is_error) { if (r.err != EOdd) { … } } else { … }`.
 - `relay` needs an enclosing function that can fail. In `main` and in `failsafe` it is refused (`NITPICK-TYPE-010`); handle the error there with `?|`, `?!` or a `pick`.
 
 ## Setting a result aside on purpose
@@ -252,11 +253,11 @@ That is all a declaration needs. `fail EOdd;` returns it from a function, and `?
 
 ## `failsafe`
 
-Every program has exactly one `failsafe` function, and every trap ends there. It takes the error, `pick`s on it, and exits with a positive status. The compiler checks three things:
+Every program has exactly one `failsafe` function, and every trap ends there, except one inside `failsafe` itself, as below. It takes the error, `pick`s on it with a `pick` that always runs (one inside an `if` is `NITPICK-REACH-001`), and exits with a positive status. The compiler checks three things:
 
 - **Every error that can reach it is named.** The compiler works out which errors this program can stop with: every error at a `fail`, `?!`, `??!` or `!!!`, the errors of the operations the program uses (overflow, division by zero, an index past the end, …), the errors the libraries it imports can raise, and six that every program can meet: `Unreachable`, `HeapOom`, `HeapBadRequest`, `WildLeak`, `StackExhausted` and `MachineFault`. The count covers code that nothing calls, too. Leave one out and the program is refused, `NITPICK-REACH-002`, with one line per missing name, such as "`failsafe` does not name `err_result.EOdd`, which can reach it". Add an arm for each name it lists; one arm can name several, as in `(EOdd, ENeg) { exit 20i32; }`. Naming an error that can't reach it is fine.
 - **The `pick` also has a `(*)` arm**, because a `pick` must cover every value (`NITPICK-PICK-003` without it). `(*)` doesn't count as naming anything: an error that can reach `failsafe` still needs its own arm.
-- **The exit status is positive.** 0 means success to the operating system, so a `failsafe` whose exit status is written as 0 or less is refused (`NITPICK-REACH-004`). A status that is worked out while the program runs is checked then: if it is 0 or less, the program exits with status 70. So does a trap inside `failsafe` itself, such as a failing `?!` there: `failsafe` doesn't run again. A program with no `failsafe` is refused too (`NITPICK-REACH-003`).
+- **The exit status is positive.** 0 means success to the operating system, so a `failsafe` whose exit status is written as 0 or less is refused (`NITPICK-REACH-004`). The shell's `echo $?` sees only the low byte of the status, so keep it between 1 and 255: `exit 256i32;` shows as 0. A status that is worked out while the program runs is checked then: if it is 0 or less, the program exits with status 70. So does a trap inside `failsafe` itself, such as a failing `?!` there: `failsafe` doesn't run again. A program with no `failsafe` is refused too (`NITPICK-REACH-003`).
 
 The point of the first rule is that a new way to fail can't slip in quietly: add a `fail ENew;` anywhere, and the program doesn't build until `failsafe` says what to do about `ENew`.
 
@@ -360,14 +361,14 @@ a[1] is 20
 a[2] is 30
 ```
 
-and exits with status 90. `decreases 4i64 - i` is the loop's promise that `4i64 - i` gets smaller on every trip, so the loop must end; the [control flow page](06_CONTROL.md) explains it. The array has three elements, so `a[3]` stops the program with `OutOfBounds`. Overflow (`IntOverflow`) and division by zero (`DivByZero`) work the same way when the values are known only as the program runs; with constants, such as `1i32 / 0i32`, the program is refused when it's compiled. The [numbers page](04_NUMBERS.md) shows both. These are traps like `?!`: no `defer` runs, and `failsafe` picks the status.
+and exits with status 90. `decreases 4i64 - i` is the loop's promise that `4i64 - i` gets smaller on every trip, so the loop must end; the [control flow page](06_CONTROL.md) explains it. The array has three elements, so `a[3]` stops the program with `OutOfBounds`. Overflow (`IntOverflow`) and division by zero (`DivByZero`) work the same way when the values are known only as the program runs; with constants of 64 bits or narrower, such as `1i32 / 0i32`, the program is refused when it's compiled. The [numbers page](04_NUMBERS.md) shows both. These are traps like `?!`: no `defer` runs, and `failsafe` picks the status.
 
 ## In short
 
 - A function that can fail returns a `Result`; one declared `never fails` never returns an error, and the compiler checks it. It can still stop the program with a trap, such as a `?!` inside it.
 - Use a result with `?|` (a fallback), `?!` (stop the program as a named error), `relay` (hand it to your caller), or `raw` (only on `never fails`).
-- A result never vanishes silently: set one aside with `drop`, `?| NIL` or `discard(…)`.
+- A result never vanishes silently: set one aside with `drop` (a `never fails` call with no value) or `?| NIL`, and throw away a value with `discard(…)` once it is out of its `Result`.
 - `failsafe` names every error the program can stop with, has a `(*)` arm, and exits with a positive status.
 - `defer` runs when its block ends, on every return and at `exit`, and never on a trap.
 
-Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 3a45b7c4.
+Every program on this page was built and run at `-O0` and `-O2`, and every refusal checked, at compiler commit 2db9ee08.

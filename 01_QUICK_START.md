@@ -47,8 +47,8 @@ ld.lld -static -o hello hello.o ~/.local/lib/nitpick/npkrt.o
 What's in it, as in INSTALL.md section 5:
 
 - `main` takes the command line and returns an `int32`. `exit` stops the program and is legal only in `main` and `failsafe`, and not in a `defer` body even there (`NITPICK-TYPE-040`).
-- `write` makes one kernel write to file descriptor 1. Its `Result` is followed by `?! E9` to take the value or send `E9` to `failsafe` on failure. `discard` explicitly discards the returned byte count.
-- `failsafe` receives uncaught errors and must name every error that can reach it, as well as include `(*)`. The exit statuses in its arms are this program's own choice; other programs in these pages choose their own.
+- `write` makes one kernel write to file descriptor 1. Its `Result` is followed by `?! E9` to take the value or send `E9` to `failsafe` on failure. `discard` explicitly discards the returned byte count. One `write` may take fewer bytes than it was given; the library example below writes the whole line.
+- `failsafe` receives the errors that stop the program, such as a failure that `?!` sends it (an error a function returns goes to its caller instead), and must name every error that can reach it, as well as include `(*)`. The exit statuses in its arms are this program's own choice, and must be positive (`exit 0i32;` there is refused, `NITPICK-REACH-004`); other programs in these pages choose their own.
 
 It prints `hello from Nitpick` and exits with status 0.
 The `mod:hello;` declaration matches the file name `hello.npk`.
@@ -104,7 +104,7 @@ drop note();
 `answer(0i32)` returns a `Result<int32>` even though `answer` is `never fails`; `raw` unwraps it to `int32`. `raw` is allowed only on a call to a `never fails` function; on a call that can fail it is refused with `NITPICK-TYPE-042`.
 The unused parameter `unused` compiles without `_~`. Prefixing a parameter with `_~`, as in `_~argv`, forbids reading it in the function body.
 `drop` discards the `NIL` result of the `never fails` call `note()`.
-`drop` needs a `never fails` call whose result is `NIL`: on a fallible call, or on one with a value such as `answer(0i32)`, it is refused with `NITPICK-TYPE-042`.
+For a synchronous call, `drop` needs a `never fails` call whose result is `NIL`: on a fallible call, or on one with a value such as `answer(0i32)`, it is refused with `NITPICK-TYPE-042`. In an `async func`, `drop` on another `async` call, without `await`, starts it as a task instead (`meta/specs/CONCURRENCY_REFERENCE.md` §2.2).
 An ordinary function containing `exit` is refused with `NITPICK-TYPE-010`; use `pass` for success or `fail` for an error.
 
 ## Errors and failsafe
@@ -137,7 +137,7 @@ if (fallback != 12i32 || found != 7i32) { exit 1i32; }
 `fail MissingItem` returns an error, `?|` supplies a fallback, and `relay` forwards a failure to the caller.
 `?! E9` takes the successful value or sends `E9` to `failsafe` on failure.
 A wildcard `(*)` alone does not replace named reachable-error arms: the compiler reports `NITPICK-REACH-002`.
-`MissingItem` is a local error name; redeclaring the prelude's `NotFound` is refused with `NITPICK-RESOLVE-001`.
+`MissingItem` is an error declared in this file, and public without `pub`, as every error is; redeclaring the prelude's `NotFound` is refused with `NITPICK-RESOLVE-001`.
 
 ## Control flow and pick
 
@@ -218,6 +218,7 @@ The `use` path is relative to this source file; `@out` supplies the writer's add
 
 For further reading, see the reference files in `meta/specs/` in the compiler clone.
 
-Checked against compiler commits 64861f8, 226ebb99 and 3a45b7c4.
+Checked against compiler commits 64861f8, 226ebb99, 3a45b7c4 and 2db9ee08.
 Walked at 226ebb99 by Muse Wonder (Meta), every step and row in a complete program; re-run, and the rows changed on 2026-11-20 checked, by Nitpick management (Claude).
 Re-walked at 3a45b7c4 by Claude Duet (Opus 5.5) on 2026-11-24, with its fixes checked by Nitpick management (Claude) on 2026-11-29; corrected after a read by Sol (OpenAI).
+Read again by Astra (OpenAI); its fixes made and checked at 2db9ee08 by Claude Duet on 2026-12-12.

@@ -170,10 +170,10 @@ func:failsafe = int32(Error:e) {
 ```
 
 Each `use` path is relative to `gui_bridge_poc.npk`: `../../../nitpick/lib/nbridge.npk` reaches the compiler clone's `lib/nbridge.npk`.
-The C signature table (`CANON`) and the `extern` declarations list the same three methods in the same order. Each C entry is the method as `name=ret(params)`, leaving out the first `Bridge->` and the last `Duration` parameter, and its place in the table, counting from 0, is the method's `kernel_id`. A table that differs gives a different interface hash, and the handshake fails.
+The C signature table (`CANON`) and the `extern` declarations list the same three methods in the same order. Each C entry is the method as `name=ret(params)`, leaving out the first `Bridge->` and the last `Duration` parameter, and its place in the table, counting from 0, is the method's `kernel_id`. Each side hashes its own list, and the handshake fails when the two hashes differ, so keep the two lists the same, name for name and in order.
 In this example, `ping(42)` returns 43, `render_ppm(400, 300, 255)` returns 120000, and `filter_image` returns 920 for the four bytes shown.
 The C driver writes `canvas_output.ppm` in the working directory, with a 400 by 300 image.
-`move(br) ?! E9` takes the Bridge from the spawn result; `bridge_close` ends the driver session and releases it; `bridge_reap` is the backstop, which releases what is left if the close didn't finish and does nothing after one that did.
+`move(br) ?! E9` takes the Bridge from the spawn result; `bridge_close` ends the driver session and releases it; `bridge_reap` is the backstop, which releases what is left if the close didn't finish and does nothing after one that did. In this client every early `exit`, the failed close's included, comes before it, so here it runs only after a finished close; a program that carries on after a failed close calls it to release the rest.
 A Bridge's `shm` field is a `Shm`, which owns its storage and is move-only: copying it (`Shm:s = b.shm;`) is refused (`NITPICK-TYPE-046`).
 
 ## Build and run
@@ -207,3 +207,4 @@ func:retire = NIL(int64:slot) never fails { driver_retire(slot); pass NIL; };
 
 Checked against compiler commit 64861f8, the example again at 226ebb99, and the whole guide at 3a45b7c4.
 Re-walked at 3a45b7c4 by Claude Duet (Opus 5.5) on 2026-11-24; the example built and run again at -O0 and -O2, and the fixes checked, by Nitpick management (Claude) on 2026-11-29.
+Two sentences corrected after a read by Astra (OpenAI), by Claude Duet on 2026-12-12, from the source and the reference only: driver code isn't built or run in these checks, so they are not checked at the pin.

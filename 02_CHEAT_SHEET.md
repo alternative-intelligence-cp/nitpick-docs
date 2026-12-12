@@ -1,6 +1,6 @@
 # Nitpick cheat sheet
 
-Examples for the [quick start](01_QUICK_START.md). These are expressions, statements and declarations to place in complete programs.
+Examples for the [quick start](01_QUICK_START.md); `answer`, `note`, `lookup` and `nio_end(@out)` are its functions. These are expressions, statements and declarations to place in complete programs.
 A program may need more `failsafe` arms than the quick start. The compiler names each missing arm; the relevant rows name common extras.
 For `./lib/...` imports, save the source beside `lib/` at the compiler clone root, or adjust the path.
 
@@ -12,7 +12,7 @@ For `./lib/...` imports, save the source beside `lib/` at the compiler clone roo
 | `int32:n = 3i32; n = 4i32;` | Type, name, initial value; then assignment. |
 | `fixed int64:n = argv.len;` | A write-once binding; its initial value may be computed at runtime. To try it in the quick start's `main`, rename `_~argv` to `argv`: a `_~` parameter can't be read (`NITPICK-TYPE-007`). |
 | `func:f = int32() never fails { pass 7i32; };` | A function returning a successful `Result<int32>`; `never fails` declares that it does not return an error. |
-| `f()` | Call a function with no arguments, inside an expression. As a statement, an unused result needs a keyword: `drop g();` for a `never fails` call returning `NIL`, `discard(raw f());` for a value, `note() ?\| NIL;` (or `relay` or `?!`) for a fallible call returning `NIL`, and `discard(find(false) ?\| 12i32);` for a fallible call's value. A fallible call that returns a value can't stand alone behind `relay`, `?\|` or `?!` (`NITPICK-TYPE-039`). |
+| `f()` | Call a function with no arguments, inside an expression. As a statement, an unused result needs a keyword: `drop note();` for a `never fails` call returning `NIL`, `discard(raw f());` for a value, `nio_end(@out) ?\| NIL;` (or `relay` or `?!`) for a fallible call returning `NIL`, and `discard(lookup(false) ?\| 12i32);` for a fallible call's value. A fallible call that returns a value can't stand alone behind `relay`, `?\|` or `?!` (`NITPICK-TYPE-039`). |
 | `..*int32[]:xs; sum(1i32, 2i32)` | A variadic parameter collects arguments into a slice. |
 | `sum(..^xs)` | Spread a slice into variadic arguments. |
 | `7i32 => int64; 257i32 =>! uint8` | A widening cast and a truncating cast. |
@@ -25,8 +25,8 @@ For `./lib/...` imports, save the source beside `lib/` at the compiler clone roo
 
 | Example | Meaning |
 |---|---|
-| `7i32 + 2i32; 7i32 - 2i32; 7i32 * 2i32` | Addition, subtraction and multiplication. Integer overflow at run time reaches failsafe as IntOverflow; an overflow the compiler can work out, such as `255u8 + 1u8`, is refused (`NITPICK-TYPE-076`). |
-| `7i32 / 2i32; 7i32 % 2i32` | Integer quotient 3; remainder 1. May need DivByZero and DivOverflow arms. |
+| `7i32 + 2i32; 7i32 - 2i32; 7i32 * 2i32` | Addition, subtraction and multiplication. Needs an IntOverflow arm, even with constants: integer overflow at run time reaches failsafe as IntOverflow; an overflow the compiler can work out, such as `255u8 + 1u8`, is refused (`NITPICK-TYPE-076`). |
+| `7i32 / 2i32; 7i32 % 2i32` | Integer quotient 3; remainder 1. Needs DivByZero and DivOverflow arms, even with these constants. |
 | `255u8 +% 1u8; 0u8 -% 1u8; 16u8 *% 16u8` | Wrapping addition, subtraction and multiplication. |
 | `-3i32; !false; ~0u8` | Negation, logical NOT, bitwise NOT. |
 | `8u32 << 1u32; 8u32 >> 1u32` | Left and right bit shifts; a computed out-of-range shift reaches ShiftRange. |
@@ -44,18 +44,18 @@ For `./lib/...` imports, save the source beside `lib/` at the compiler clone roo
 Precedence, highest to lowest, from `meta/specs/OP_REFERENCE.md` §0. Result unary associates right. Assignment is a statement.
 Level numbers are the reference's; its level 3 no longer exists.
 Parentheses make grouping explicit.
-`?!` isn't in the reference's table, and in `f() ?! E9 + 1i32` the `+` joins the error side (`NITPICK-TYPE-008`), so write `(f() ?! E9) + 1i32`.
+`?!` is at level 17 with `??` and `??!`, and `+` binds tighter, so in `f() ?! E9 + 1i32` the `+` joins the error side (`NITPICK-TYPE-008`): write `(f() ?! E9) + 1i32`.
 
 | Level | Operators |
 |---|---|
 | 1 Postfix | `() [] . ?.` |
 | 2 Result unary | `raw _! drop _? await relay _^` |
 | 4 Cast | `=> =>!` |
-| 5 Unary | `! ~ - @ <- $$i $$m` |
+| 5 Unary | `! ~ - @ <- $$i $$m ..^` |
 | 6 Multiplicative | `* / % *%` |
 | 7 Additive | `+ - +% -%` |
 | 8 Shift | `<< >>` |
-| 9 Range / spread | `.. ... ..* ..^` |
+| 9 Range | `.. ...` |
 | 10 Relational | `< <= > >= <=>` |
 | 11 Equality | `== !=` |
 | 12 Bitwise AND | `&` |
@@ -63,7 +63,7 @@ Parentheses make grouping explicit.
 | 14 Bitwise OR | `\|` |
 | 15 Logical AND | `&&` |
 | 16 Logical OR | `\|\|` |
-| 17 Null coalescing | `?? ??!` |
+| 17 Null coalescing / unwrap | `?? ??! ?!` |
 | 18 Conditional / fallback | `is` `?\|` |
 | 19 Assignment | `= += -= *= /= %= +%= -%= *%= &= \|= ^= <<= >>=` |
 
@@ -75,10 +75,10 @@ Parentheses make grouping explicit.
 | `for (int32:i in 1i32..3i32)` | Inclusive range: 1, 2, 3. |
 | `for (int32:i in 0i32...3i32)` | Half-open range: 0, 1, 2. |
 | `for (int32:v in a)` | Walk an array or a slice. `v` is a copy of each `int32` element; an owning element, such as a `string`, is lent, and assigning to `v` is refused (`NITPICK-TYPE-085`). A `for` over an `Iterator` is refused (`NITPICK-TYPE-117`); walk it with `while`, as below. |
-| `while (true) decreases raw it.remaining() { int32?:o = raw it.next(); if (o == NIL) { break; } ... }` | Walk an `Iterator`, with a `pure never fails` count of the items it has left as the measure. The count may be 0 at the last trip, the one whose `next` gives `NIL`, so 3 items take 4 trips. |
+| `while (true) decreases raw it.remaining() { int32?:o = raw it.next(); if (o == NIL) { break; } ... }` | Walk an `Iterator` of `int32` whose `next` is `never fails`, which `raw it.next()` needs (`NITPICK-TYPE-042` otherwise; handle a fallible `next` with `?! E9`), with a `pure never fails` count of the items it has left as the measure. The count may be 0 at the last trip, the one whose `next` gives `NIL`, so 3 items take 4 trips. |
 | `while (x < 3i32) decreases 3i32 - x { x += 1i32; }` | Loop while the condition holds. Every `while` says why it ends: `decreases E`, a plain integer (`intN` or `uintN`, not `tbb`) that gets smaller on every trip and never goes below zero (checked on every trip; your failsafe needs a DecreasesViolated arm), or `unbounded`. With neither, or with both, it's refused (`NITPICK-TYPE-072`). |
 | `while (more && (left > 0i64)) decreases left { ...; left = left - 1i64; }` | Try something at most a fixed number of times. The tries left are the measure and part of the condition, so running out ends the loop normally, and the code after it decides what giving up means. |
-| `while (true) unbounded { ... }` | A loop that may never end, such as an event loop or reading to the end of input. Give the reason in a comment on the line above. The loop is left by `break`, `pass` or `exit`, or ends when its condition turns false. |
+| `while (true) unbounded { ... }` | A loop that may never end, such as an event loop or reading to the end of input. Give the reason in a comment on the line above. It is left by `break`, `pass`, `exit`, or an error the function returns (`fail`, or a `relay` that fails); a loop whose condition can change also ends when it turns false. |
 | `when (k > 0i32) decreases k { ... } then { ... } end { ... }` | A `while` that knows whether its body ran. `then` runs if the body ran at least once, even when it left by its own `break`; `end` runs only if the body never ran. A `pass` or `exit` in the body, or a jump to an outer loop, skips both. Both clauses are optional. Give a binding its value before the loop if you read it after; one first assigned in the clauses is refused (`NITPICK-ASSIGN-001`). |
 | `int64:s = 0i64; till(4i32, 1i32) { s += $; }` | Count up from 0 to just below the limit, by the step: `$` is 0, 1, 2, 3. `$` is always an `int64`. Needs an IntOverflow arm: a step past the `int64` edge traps (`NITPICK-REACH-002` without the arm). |
 | `loop(0i32, 10i32, 3i32) { ... }` | Count from the start toward the limit, which is left out: 0, 3, 6, 9. Needs an IntOverflow arm, as `till` does. |
@@ -92,16 +92,16 @@ Parentheses make grouping explicit.
 
 | Example | Meaning |
 |---|---|
-| `Result<int32>:r = find(true); if (r.is_error) { ... r.err ... } else { ... r.value ... }` | Test for an error, then read `.err` in the branch where it's true and `.value` in the other. A read the test doesn't guard is refused (`NITPICK-TAINT-001`). |
-| `fail MissingItem; r.err` | Fail with a named error; r.err reads the error of a failed Result, in the branch where r.is_error is true. |
-| `find(false) ?\| 12i32` | Fallback value 12. |
-| `int32:a = relay find(present); int32:b = _^ find(present);` | Yield the successful value, or return the same error to the caller. |
+| `Result<int32>:r = lookup(true); if (r.is_error) { ... r.err ... } else { ... r.value ... }` | Test for an error, then read `.err` in the branch where it's true and `.value` in the other. A read the test doesn't guard is refused (`NITPICK-TAINT-001`). |
+| `fail MissingItem; r.err` | Fail with a named error, inside a function that returns a `Result` (in `main` it is refused, `NITPICK-TYPE-010`); r.err reads the error of a failed Result, in the branch where r.is_error is true. |
+| `lookup(false) ?\| 12i32` | Fallback value 12. |
+| `int32:a = relay lookup(present); int32:b = _^ lookup(present);` | Yield the successful value, or return the same error to the caller; like `fail`, not in `main`. |
 | `int32:a = raw answer(0i32); int32:b = _! answer(0i32);` | Take the value from a call to a `never fails` function; long and short spellings. It takes the call itself: `raw r` on a saved `Result` is refused (`NITPICK-TYPE-042`). |
 | `drop note(); _? note();` | Discard a never fails NIL result; long and short spellings. |
-| `discard(raw answer(0i32)); _~ raw f(0i32);` | Explicitly discard a value. |
+| `discard(raw answer(0i32)); _~ raw f();` | Explicitly discard a value. |
 | `int32?:n = NIL; n == NIL` | An optional with no value; compare with NIL to test for absence. |
 | `n ?? 9i32` | An optional value or the fallback when empty. |
-| `find(false) ?! E9` | Send E9 to failsafe on failure. |
+| `lookup(false) ?! E9` | Send E9 to failsafe on failure. |
 | `!!! E9;` | Send the named error directly to failsafe. |
 | `o?.x` | Read a stored field through an optional; the field result is optional. |
 
@@ -119,9 +119,9 @@ Parentheses make grouping explicit.
 | `char8, char16, char32` | Character types. |
 | `tryte:n = 29524;` | Ternary and nonary integer types. `trit` is one balanced-ternary digit (−1 to 1) and `tryte` ten of them; `nit` is one balanced-nonary digit (−4 to 4) and `nyte` five of them. `tryte` and `nyte` both hold −29524 to 29524. See [ternary and nonary numbers](12_TERNARY_NONARY.md). |
 | `string:s = "hello"; int64:n = s.len; cstring:c = "hello";` | A string with a length field, and a C-compatible string. |
-| `Duration:d = raw duration_ms(3i64); raw duration_secs(2i64)` | Construct durations from milliseconds or seconds; .ns is the duration in nanoseconds. |
+| `Duration:d = raw duration_ms(3i64); raw duration_secs(2i64)` | Construct durations from milliseconds or seconds; .ns is the duration in nanoseconds. Needs an IntOverflow arm. |
 | `bool` | The type of true and false. |
-| `Result<T>` | A success value or an error; test .is_error in an `if`, then read .value where it's false and .err where it's true. |
+| `Result<T>` | A success value or an error. Keep it in a local binding, test .is_error in an `if`, then read .value where it's false and .err where it's true; read through a struct field, they are refused (`NITPICK-TAINT-001`). |
 | `T?` | An optional value of T, or NIL. |
 | `int32[3]:a = [1i32, 2i32, 3i32];` | An array of three int32 values; a[1i64] is 2. |
 | `fd` | A file descriptor. |
@@ -133,9 +133,11 @@ Parentheses make grouping explicit.
 | `fmode` | File permission bits. |
 | `buffer` | An owning byte buffer. |
 | `OwnedFd:o = own_fd(n);` | A file descriptor owner; `n` is an `fd`. |
-| `Path:p = path_parse("/") ?! E9;` | A parsed filesystem path. |
+| `Path:p = path_parse("/") ?! E9;` | A parsed filesystem path. Needs `prelude.BadPath`, IntOverflow, OutOfBounds and DecreasesViolated arms. |
 
 ## Literals
+
+A base suffix alone sets the base, not the type: `0FFhex`, `1T01tri` and `1A2non` take their type from where they're used, as in `uint8:v = 0FFhex;` (with nothing to say it, `NITPICK-TYPE-001`). A type suffix after the base gives one: `0FFhexu8`.
 
 | Example | Meaning |
 |---|---|
@@ -143,7 +145,7 @@ Parentheses make grouping explicit.
 | `0FFhexu8; 0DEADBEEFhexu64; 0FFhex` | Hexadecimal: 255, 3735928559, 255. Start with a decimal digit and use a base suffix. |
 | `1010_1010binu8; 1111binu16; 1010binu8` | Binary: 170, 15, 10. |
 | `755octu16; 0755octu32` | Octal: both are 493. |
-| `1T01tri; 1T01t` | Long and short balanced-ternary suffixes: both are 19 (`ter` is accepted too). Here and in the next row the suffix sets the base, not the type, so give the type where it's used, as in `tryte:v = 1T01tri;` (with nothing to say it, `NITPICK-TYPE-001`). |
+| `1T01tri; 1T01t` | Long and short balanced-ternary suffixes: both are 19 (`ter` is accepted too). |
 | `1A2non; 1A2n` | Long and short balanced-nonary suffixes: both are 74. |
 | `0Ttri; 0T1t` | Balanced-ternary digits: `1`, `0`, `T` (= −1). Each place is worth 3× the one to its right, so `1T01` = 27 − 9 + 0 + 1 = 19. These two are −1 and −2, with no minus sign: a leading `T` makes the number negative. A literal must start with a numeral, so write `0T…`, never `T…` (`Ttri` alone is a name). |
 | `0Dnon; 0A4n` | Balanced-nonary digits: `4` down to `0`, then `A`, `B`, `C`, `D` for −1 to −4. Each place is worth 9× the one to its right, so `1A2` = 81 − 9 + 2 = 74. These two are −4 and −5. The leading-`0` rule above applies here too: `Dnon` alone is a name. |
@@ -167,7 +169,7 @@ Parentheses make grouping explicit.
 | `hidden int32:x;` | A struct field that code outside its declaring module cannot read or write, nor name in a literal or a `pick` pattern (TYPE_REFERENCE.md §9.1.1). |
 | `stack int32[2]:a = [1i32, 2i32];` | Asks for the stack memory space for this local; see `meta/specs/MEMORY_REFERENCE.md`. |
 | `mod:example;` | Name this source module example; save it as example.npk. |
-| `mod:helpers = { pub func:f = int32() never fails { pass 7i32; }; };` | An inline module; pub makes f available to importers. |
+| `mod:helpers = { pub func:f = int32() never fails { pass 7i32; }; };` | An inline module; `pub` makes `f` usable in this file, as `helpers.f()` or after `use helpers.*;`. Another file sees it only through `pub mod:helpers`. |
 
 ## Pointers and borrows
 
@@ -184,7 +186,7 @@ Parentheses make grouping explicit.
 |---|---|
 | `List<int32>:xs = raw list_init::<int32>(4i64);` | A list with an element type and initial capacity. Needs IntOverflow and LimitViolated arms. |
 | `arena<int64>:a = arena_make(4i64); arena<int64>->:p = @a;` | An arena and its address; create it with an element type and capacity. May need StaleHandle. |
-| `shared_arena<int64>:a = shared_arena_make(4i64); a.destroy();` | A shared arena with an element type and capacity. Release it with `a.destroy();`: one never destroyed is a leak, and a program that exits with status 0 reaches `failsafe` with WildLeak instead. May need StaleHandle. |
+| `shared_arena<int64>:a = shared_arena_make(4i64); a.destroy();` | A shared arena with an element type and capacity. Release it with `a.destroy();`, or let its block end: an inner block's end releases it. One still live at `exit` is a leak, and a program that exits with status 0 reaches `failsafe` with WildLeak instead. May need StaleHandle. |
 | `Handle<int64>:h = a.alloc(7i64);` | On a shared arena `a`: stores the value once and returns its handle. A plain `arena`'s `a.alloc()` takes no argument. May need StaleHandle. |
 | `atomic<int32>:at = 0i32;` then `.load()`, `.store(v)`, `.swap(v)`, `.fetch_add(v)`, `.fetch_sub(v)`, `.compare_exchange(old, new)` | An atomic scalar, created from a plain value, and its read, write, exchange and arithmetic operations. |
 | `wild int8->:p = alloc(8i64); dalloc(p);` | Allocate a byte block, hold its wild pointer, then release it. |
@@ -204,7 +206,8 @@ Parentheses make grouping explicit.
 | `requires n > 0i32` | At run time a false precondition reaches failsafe as RequiresViolated; name that arm. |
 | `ensures result == old(n)` | Check the successful result against the postcondition; false reaches failsafe as EnsuresViolated. old(n) is n at entry. |
 | `while (n < 3i32) decreases 3i32 - n invariant n >= 0i32` | A loop with a decreasing expression and an invariant; may need DecreasesViolated and InvariantViolated. |
-| `acquires 2i32; gives` | Concurrency contracts: `acquires N` marks a function as acquiring a lease; `gives` marks a factory whose return hands its channels to the caller. See `meta/specs/CONCURRENCY_REFERENCE.md`. |
+| `func:take = int32() acquires 2i32 { ... };` | A concurrency contract after the parameter list: `acquires N` marks a function as acquiring a lease. See `meta/specs/CONCURRENCY_REFERENCE.md`. |
+| `func:make = Channel<int32, 3i32, 1i64>() gives { ... };` | `gives` marks a factory whose return hands its channels to the caller (`meta/specs/AST_REFERENCE.md`, `Gives`). |
 | `prove(1i32 == 1i32);` | A compile-time obligation: with `--obligations DIR` it is written to a file for Z3 to check (see `examples/03_contracts`). A plain build lowers it to nothing. |
 | `assert_static(1i32 == 1i32);` | Evaluate a constant condition at compile time; a false condition stops compilation. |
 | `Rules<int64>:small = { $ >= 0i64, $ <= 100i64 }; limit<small> int64:n = 7i64;` | Name a rule and apply it to a binding: the `Rules` line is a module-scope declaration (inside a function body it is refused, `NITPICK-PARSE-002`), and `limit<name>` goes on the binding; violations can need a LimitViolated arm. |
@@ -225,7 +228,8 @@ Further reading: `meta/specs/MEMORY_REFERENCE.md` and `meta/specs/VERIFICATION_R
 For types, operators and literals: `meta/specs/TYPE_REFERENCE.md`, `meta/specs/OP_REFERENCE.md` and `meta/specs/LEXICAL_REFERENCE.md`.
 For declarations and calls: `meta/specs/MODULE_REFERENCE.md`, `meta/specs/TRAITS_REFERENCE.md`, `meta/specs/CONTROL_REFERENCE.md` and `meta/specs/BUILTIN_REFERENCE.md`.
 
-Checked against compiler commits 64861f8, 226ebb99, 3a45b7c4 and 369603c4.
+Checked against compiler commits 64861f8, 226ebb99, 3a45b7c4, 369603c4 and 2db9ee08.
 Walked at 226ebb99 by Muse Wonder (Meta), every step and row in a complete program; re-run, and the rows changed on 2026-11-20 checked, by Nitpick management (Claude).
 Re-walked at 3a45b7c4 by Claude Duet (Opus 5.5) on 2026-11-24, with its fixes checked by Nitpick management (Claude) on 2026-11-29; corrected after reads by Sol and Astra (OpenAI).
 The `for`, `while`, `till` and `loop` rows changed at 369603c4 (landing 177d2h2) were checked by Claude Duet on 2026-12-03.
+Read again by Astra (OpenAI); its fixes made and checked at 2db9ee08 by Claude Duet on 2026-12-12.
